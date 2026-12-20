@@ -53,7 +53,7 @@ const ICONS = {
 export default function Sidebar({ user }) {
   const router = useRouter();
   return (
-    <aside className="fixed inset-x-0 bottom-0 z-40 flex h-16 w-full shrink-0 border-t border-[#e6e9f0] bg-white/95 backdrop-blur sm:sticky sm:top-16 sm:h-[calc(100dvh-64px)] sm:w-14 sm:flex-col sm:border-r sm:border-t-0 sm:bg-white lg:w-[208px]">
+    <aside className="fixed inset-x-0 bottom-0 z-40 flex h-16 w-full shrink-0 border-t border-[#e6e9f0] bg-white/95 backdrop-blur sm:relative sm:inset-auto sm:z-20 sm:h-full sm:w-14 sm:flex-col sm:border-r sm:border-t-0 sm:bg-white lg:w-[208px]">
       <nav className="flex min-w-0 flex-1 items-center overflow-x-auto px-1 py-1 sm:block sm:space-y-5 sm:overflow-y-auto sm:px-2 sm:py-5 lg:px-3">
         {NAV_GROUPS.map((group, groupIndex) => (
           <div key={groupIndex} className={`contents sm:block ${groupIndex ? "sm:border-t sm:border-[#edf0f5] sm:pt-4" : ""}`}>

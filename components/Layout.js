@@ -32,11 +32,11 @@ export default function Layout({ children }) {
   if (!user) return null;
 
   return (
-    <div className="min-h-screen bg-[#f8f9fc]">
+    <div className="h-[100dvh] overflow-hidden bg-[#f8f9fc]">
       <Topbar user={user} />
-      <div className="flex min-h-[calc(100dvh-64px)]">
+      <div className="flex h-[calc(100dvh-64px)] overflow-hidden">
         <Sidebar user={user} />
-        <main className="min-w-0 flex-1 overflow-x-hidden px-3 pb-24 pt-5 sm:px-5 sm:pb-8 sm:pt-6 lg:px-7">
+        <main className="h-full min-w-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-3 pb-24 pt-5 sm:px-5 sm:pb-8 sm:pt-6 lg:px-7">
           <div className="mx-auto w-full max-w-[1500px]">
             {typeof children === "function" ? children({ user, setUser }) : children}
           </div>
