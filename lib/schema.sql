@@ -12,10 +12,16 @@ CREATE TABLE IF NOT EXISTS users (
   languages TEXT[] DEFAULT '{}',
   bio TEXT,
   credits NUMERIC(10,2) NOT NULL DEFAULT 50,
+  firebase_uid TEXT UNIQUE,
+  auth_provider TEXT NOT NULL DEFAULT 'password',
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
 ALTER TABLE users ADD COLUMN IF NOT EXISTS languages TEXT[] NOT NULL DEFAULT '{}';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS firebase_uid TEXT UNIQUE;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS auth_provider TEXT NOT NULL DEFAULT 'password';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT now();
 ALTER TABLE users ALTER COLUMN credits TYPE NUMERIC(10,2) USING credits::NUMERIC(10,2);
 
 -- category: 'programming' | 'language' | 'general'

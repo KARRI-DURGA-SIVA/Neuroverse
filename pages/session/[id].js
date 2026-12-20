@@ -23,11 +23,20 @@ export default function SessionRoom() {
   const [extensionMinutes, setExtensionMinutes] = useState("15");
   const [extensionMessage, setExtensionMessage] = useState("");
   const [extending, setExtending] = useState(false);
+  const [retryingMeeting, setRetryingMeeting] = useState(false);
+  const [retryMeetingError, setRetryMeetingError] = useState("");
 
   async function load() {
     if (!id) return;
-    const d = await apiFetch(`/api/sessions/${id}`);
-    setData(d);
+    const [details, meeting] = await Promise.all([
+      apiFetch(`/api/sessions/${id}`),
+      apiFetch(`/api/sessions/${id}/meeting`),
+    ]);
+    setData({
+      ...details,
+      state: meeting.state,
+      session: { ...details.session, ...meeting.session },
+    });
   }
 
   useEffect(() => {
@@ -38,6 +47,12 @@ export default function SessionRoom() {
     const timer = setInterval(() => setClockNow(Date.now()), 1000);
     return () => clearInterval(timer);
   }, []);
+
+  useEffect(() => {
+    if (!id) return undefined;
+    const timer = setInterval(load, 30000);
+    return () => clearInterval(timer);
+  }, [id]);
 
   async function sendMsg() {
     if (!chatInput.trim()) return;
@@ -79,6 +94,22 @@ export default function SessionRoom() {
     load();
   }
 
+  async function retryMeetingSetup() {
+    setRetryingMeeting(true);
+    setRetryMeetingError("");
+    try {
+      await apiFetch(`/api/sessions/${id}/confirm`, {
+        method: "POST",
+        body: JSON.stringify({ scheduledStart: data.session.scheduled_start }),
+      });
+      await load();
+    } catch (error) {
+      setRetryMeetingError(error.message || "Could not recover the Zoom meeting setup.");
+    } finally {
+      setRetryingMeeting(false);
+    }
+  }
+
   async function extendSession() {
     setExtending(true);
     setExtensionMessage("");
@@ -87,7 +118,7 @@ export default function SessionRoom() {
         method: "POST",
         body: JSON.stringify({ extraMinutes: Number(extensionMinutes), idempotencyKey: window.crypto.randomUUID() }),
       });
-      setExtensionMessage(result.processing ? "Extension is being reconciled with Zoom." : "Extension added and wallet credits charged.");
+      setExtensionMessage(result.processing ? "Extension is being reconciled with Zoom." : "Extension added and the additional credits are reserved until completion.");
       await load();
     } catch (error) {
       setExtensionMessage(error.message || "Could not extend this session.");
@@ -110,14 +141,21 @@ export default function SessionRoom() {
   const { session, files, messages } = data;
 
   if (["pending", "accepted", "meeting_pending", "declined", "cancelled"].includes(session.status)) {
+    const meetingState = session.meeting_status ? session.meeting_status.replace(/_/g, " ") : null;
     return (
       <Layout>
         {({ user }) => (
           <div className="mx-auto max-w-xl border border-gray-200 bg-white p-7">
             <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#5149e8]">Session request</p>
             <h1 className="mt-3 text-2xl font-semibold text-ink-900">{session.course_title}</h1>
-            <p className="mt-2 text-sm text-ink-500">{session.status === "pending" ? "This request is waiting for the mentor. No credits have been charged." : session.status === "accepted" ? "The mentor accepted. Confirm the schedule from My Learning to spend wallet credits and create the Zoom meeting." : session.status === "meeting_pending" ? "Wallet credits were debited once. Zoom meeting setup is processing; do not submit another confirmation." : `This request was ${session.status}. No session room is available.`}</p>
-            {session.status === "meeting_pending" ? (
+            <p className="mt-2 text-sm text-ink-500">{session.status === "pending" ? "This request is waiting for the mentor. No credits have been reserved." : session.status === "accepted" ? "The mentor accepted. Confirm the schedule from My Learning to reserve credits and create the Zoom meeting." : session.status === "meeting_pending" && session.meeting_status === "failed" ? "The Zoom setup was interrupted. Your credits remain reserved and have not been deducted. You can safely retry without creating a duplicate meeting." : session.status === "meeting_pending" ? `Credits are reserved but not deducted. Zoom meeting setup is processing${meetingState ? ` (${meetingState})` : ""}.` : `This request was ${session.status}. No session room is available.`}</p>
+            {session.meeting_status === "failed" && session.meeting_error && <p className="mt-3 text-sm text-red-700">{session.meeting_error}</p>}
+            {retryMeetingError && <p className="mt-3 text-sm text-red-700">{retryMeetingError}</p>}
+            {session.status === "meeting_pending" && session.meeting_status === "failed" && session.learner_id === user.id ? (
+              <button onClick={retryMeetingSetup} disabled={retryingMeeting} className="btn-primary mt-6 inline-flex text-sm disabled:opacity-60">
+                {retryingMeeting ? "Recovering Zoom meeting..." : "Retry Zoom setup"}
+              </button>
+            ) : session.status === "meeting_pending" ? (
               <button onClick={load} className="btn-primary mt-6 inline-flex text-sm">Refresh status</button>
             ) : (
               <Link href={session.status === "pending" && user.id === session.mentor_id ? "/mentoring" : session.status === "accepted" && user.id === session.mentor_id ? "/mentoring" : "/my-learning"} className="btn-primary mt-6 inline-flex text-sm">
@@ -145,12 +183,23 @@ export default function SessionRoom() {
           <div className="card p-5 flex items-center justify-between flex-wrap gap-3">
             <div>
               <p className="text-sm text-ink-500">Video meeting</p>
-              <a href={session.meeting_link} target="_blank" rel="noreferrer" className="text-accent-600 font-medium text-sm break-all">{session.meeting_link}</a>
-              <p className="mt-2 text-sm font-semibold text-ink-900">{countdownText(session.scheduled_start, session.hours, clockNow)}</p>
+              {session.meeting_link && session.join_allowed ? (
+                <a href={session.meeting_link} target="_blank" rel="noreferrer" className="text-accent-600 font-medium text-sm break-all">{session.meeting_link}</a>
+              ) : session.meeting_ready ? (
+                <p className="text-sm text-ink-500">The private Zoom link unlocks 15 minutes before the scheduled start.</p>
+              ) : (
+                <p className="text-sm text-ink-500">Meeting link not available yet.</p>
+              )}
+              <p className="mt-2 text-sm font-semibold text-ink-900">{countdownText(session.scheduled_start, session.session_end_at, session.hours, clockNow)}</p>
+              {session.meeting_status && <p className="text-xs text-ink-500 mt-1">Meeting status: {session.meeting_status.replace(/_/g, " ")}</p>}
             </div>
             <div className="flex gap-2">
-              <a href={session.meeting_link} target="_blank" rel="noreferrer" className="btn-primary text-sm">Join meeting</a>
-              {session.status !== "completed" && (
+              {session.meeting_link && session.join_allowed ? (
+                <a href={session.meeting_link} target="_blank" rel="noreferrer" className="btn-primary text-sm">Join Zoom Meeting</a>
+              ) : (
+                <button disabled className="btn-secondary text-sm opacity-50">{session.meeting_ready ? "Join opens near start time" : "Join Zoom Meeting"}</button>
+              )}
+              {session.status !== "completed" && session.mentor_id === user.id && (
                 <button onClick={markComplete} className="btn-secondary text-sm">Mark session complete</button>
               )}
             </div>
@@ -226,7 +275,7 @@ export default function SessionRoom() {
             </div>
 
             {/* Gemini chatbot */}
-            <div className="card p-5 flex flex-col h-[560px]">
+            <div className="card flex h-[min(560px,70dvh)] flex-col p-4 sm:p-5">
               <h2 className="font-semibold text-ink-900 mb-1">Study assistant</h2>
               <p className="text-xs text-ink-500 mb-3">Ask questions during the live session. Powered by Gemini.</p>
               <div className="flex-1 overflow-y-auto space-y-2 mb-3">
@@ -249,9 +298,10 @@ export default function SessionRoom() {
   );
 }
 
-function countdownText(startValue, hours, now) {
+function countdownText(startValue, endValue, hours, now) {
   const start = new Date(startValue).getTime();
-  const end = start + Number(hours) * 60 * 60 * 1000;
+  const explicitEnd = new Date(endValue).getTime();
+  const end = Number.isFinite(explicitEnd) ? explicitEnd : start + Number(hours) * 60 * 60 * 1000;
   const remaining = Math.max(0, (now < start ? start : end) - now);
   const totalSeconds = Math.floor(remaining / 1000);
   const hoursLeft = Math.floor(totalSeconds / 3600);

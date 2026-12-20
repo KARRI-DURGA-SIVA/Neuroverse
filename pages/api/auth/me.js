@@ -33,7 +33,21 @@ export default async function handler(req, res) {
       });
     }
 
-    return res.status(200).json({ user });
+    const reservedResult = await query(
+      `SELECT COALESCE(SUM(total_charged_to_learner), 0) AS reserved
+         FROM sessions
+        WHERE learner_id = $1 AND payment_status = 'reserved'
+          AND status IN ('meeting_pending', 'confirmed', 'in_progress')`,
+      [auth.userId]
+    );
+    const reservedCredits = Number(reservedResult.rows[0]?.reserved || 0);
+    return res.status(200).json({
+      user: {
+        ...user,
+        reserved_credits: reservedCredits,
+        available_credits: Math.max(0, Number(user.credits) - reservedCredits),
+      },
+    });
   } catch (error) {
     console.error("Authentication check error:", error);
 

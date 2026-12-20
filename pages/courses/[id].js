@@ -43,7 +43,7 @@ export default function CourseDetails() {
               {course.mentor_languages?.length > 0 && <p className="mt-2 text-xs text-ink-500">Languages: {course.mentor_languages.join(", ")}</p>}
               <p className="mt-2 text-xs text-ink-500">Availability: {course.availability_text || "Not listed; confirm with the mentor."}</p>
             </section>
-            <Link href="/courses" className="btn-primary inline-flex text-sm">Choose a session time</Link>
+            <Link href={`/courses?book=${course.id}`} className="btn-primary inline-flex text-sm">Choose a session time</Link>
           </article>
         )}
       </div>

@@ -88,7 +88,7 @@ export default function AIAssistant() {
         {open ? (
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/></svg>
         ) : (
-          <span className="text-2xl leading-none">🤖</span>
+          <AssistantMark className="h-8 w-8" />
         )}
       </button>
 
@@ -96,7 +96,7 @@ export default function AIAssistant() {
         <div className="agent-panel">
           <div className="agent-header">
             <div className="flex items-center gap-2">
-              <span className="text-lg">🤖</span>
+              <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-white/15"><AssistantMark className="h-5 w-5" /></span>
               <span className="font-medium text-sm">NeuroVerse AI Assistant</span>
             </div>
             <button type="button" onClick={startNewConversation} disabled={loading} className="text-xs text-white/80 hover:text-white disabled:opacity-50">New chat</button>
@@ -144,6 +144,22 @@ export default function AIAssistant() {
         </div>
       )}
     </>
+  );
+}
+
+function AssistantMark({ className = "h-6 w-6" }) {
+  return (
+    <svg className={className} viewBox="0 0 48 48" fill="none" aria-hidden="true">
+      <path d="M24 5v6" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
+      <circle cx="24" cy="4" r="2.5" fill="#fbbf24" />
+      <rect x="8" y="12" width="32" height="27" rx="10" fill="white" fillOpacity=".96" />
+      <rect x="12" y="16" width="24" height="17" rx="7" fill="#171a38" />
+      <circle cx="19" cy="24" r="3" fill="#7c6cff" />
+      <circle cx="29" cy="24" r="3" fill="#35d6c0" />
+      <path d="M19 30c3.2 2 6.8 2 10 0" stroke="white" strokeWidth="1.8" strokeLinecap="round" />
+      <path d="M8 23H5M43 23h-3" stroke="white" strokeWidth="3" strokeLinecap="round" />
+      <path d="M17 39v4M31 39v4" stroke="white" strokeWidth="3" strokeLinecap="round" />
+    </svg>
   );
 }
 

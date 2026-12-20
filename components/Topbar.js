@@ -21,11 +21,21 @@ export default function Topbar({ user }) {
 
   const unread = notifications.filter((n) => !n.is_read).length;
 
+  async function markAllRead() {
+    if (!unread) return;
+    setNotifications((items) => items.map((item) => ({ ...item, is_read: true })));
+    try {
+      await apiFetch("/api/notifications", { method: "PATCH", body: JSON.stringify({}) });
+    } catch {
+      apiFetch("/api/notifications").then((d) => setNotifications(d.notifications || [])).catch(() => {});
+    }
+  }
+
   return (
-    <header className="sticky top-0 z-30 flex h-16 items-center gap-4 border-b border-[#e6e9f0] bg-white px-4 sm:px-6">
-      <Link href="/dashboard" className="flex h-full w-[190px] shrink-0 items-center gap-2.5 border-r border-[#edf0f5] pr-4 lg:w-[208px]">
+    <header className="sticky top-0 z-30 flex h-16 items-center gap-2 border-b border-[#e6e9f0] bg-white px-3 sm:gap-4 sm:px-5 lg:px-6">
+      <Link href="/dashboard" className="flex h-full min-w-0 shrink items-center gap-2 border-r border-[#edf0f5] pr-3 sm:w-[190px] sm:shrink-0 sm:gap-2.5 sm:pr-4 lg:w-[208px]">
         <span className="flex h-8 w-8 items-center justify-center rounded-md bg-[#5149e8] text-sm font-bold text-white">N</span>
-        <span className="text-[17px] font-semibold tracking-tight text-[#26324b]">NeuroVerse</span>
+        <span className="truncate text-[15px] font-semibold tracking-tight text-[#26324b] sm:text-[17px]">NeuroVerse</span>
       </Link>
       <span className="hidden min-w-0 flex-1 text-xs text-[#7b8498] xl:block">Learn together. Teach together. Grow together.</span>
       <div className="relative mx-auto hidden w-full max-w-[320px] flex-1 md:block">
@@ -43,7 +53,7 @@ export default function Topbar({ user }) {
       <div className="ml-auto flex shrink-0 items-center gap-2 sm:gap-4">
         <Link href="/wallet" className="hidden items-center gap-2 rounded-full border border-[#edf0f5] px-3 py-2 text-xs font-semibold text-[#39445c] sm:flex">
           <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#fff2ca] text-[#e6a812]">●</span>
-          {user?.credits ?? 0} Credits
+          {user?.available_credits ?? user?.credits ?? 0} Available Credits
         </Link>
 
         <div className="relative" ref={ref}>
@@ -56,10 +66,27 @@ export default function Topbar({ user }) {
             {unread > 0 && <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-[#fa635f]" />}
           </button>
           {open && (
-            <div className="card absolute right-0 z-30 mt-2 max-h-96 w-80 overflow-y-auto p-2">
-              <div className="px-2 py-1.5 text-xs font-semibold uppercase tracking-wide text-ink-500">Notifications</div>
-              {notifications.length === 0 && <div className="px-2 py-6 text-center text-sm text-ink-500">No notifications yet</div>}
-              {notifications.map((n) => <div key={n.id} className={`rounded-lg px-2 py-2.5 text-sm ${n.is_read ? "text-ink-500" : "bg-accent-50 text-ink-900"}`}>{n.message}</div>)}
+            <div className="fixed inset-x-2 top-16 z-30 mt-2 overflow-hidden rounded-2xl border border-[#e7e9f2] bg-white shadow-[0_20px_60px_rgba(31,38,72,0.18)] sm:absolute sm:inset-x-auto sm:right-0 sm:top-auto sm:w-[22rem]">
+              <div className="flex items-center justify-between border-b border-[#edf0f5] px-4 py-3.5">
+                <div>
+                  <p className="text-sm font-semibold text-[#182238]">Notifications</p>
+                  <p className="mt-0.5 text-[11px] text-[#7b8498]">{unread ? `${unread} unread update${unread === 1 ? "" : "s"}` : "You're all caught up"}</p>
+                </div>
+                {unread > 0 && <button type="button" onClick={markAllRead} className="text-xs font-semibold text-[#5149e8] hover:text-[#3930cc]">Mark all read</button>}
+              </div>
+              <div className="max-h-[calc(100dvh-9rem)] space-y-1 overflow-y-auto p-2 sm:max-h-[26rem]">
+                {notifications.length === 0 && <div className="px-4 py-10 text-center"><p className="text-sm font-medium text-[#35415b]">No notifications yet</p><p className="mt-1 text-xs text-[#8b94a7]">Session and payment updates will appear here.</p></div>}
+                {notifications.map((n) => (
+                  <article key={n.id} className={`flex gap-3 rounded-xl px-3 py-3 ${n.is_read ? "hover:bg-[#f8f9fc]" : "bg-[#f2f0ff]"}`}>
+                    <span className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${notificationColors(n.type)}`} aria-hidden="true">{notificationIcon(n.type)}</span>
+                    <div className="min-w-0 flex-1">
+                      <p className={`text-[13px] leading-5 ${n.is_read ? "text-[#59647a]" : "font-medium text-[#182238]"}`}>{n.message}</p>
+                      <p className="mt-1 text-[11px] text-[#929aad]">{formatNotificationTime(n.created_at)}</p>
+                    </div>
+                    {!n.is_read && <span className="mt-2 h-2 w-2 shrink-0 rounded-full bg-[#6258eb]" aria-label="Unread" />}
+                  </article>
+                ))}
+              </div>
             </div>
           )}
         </div>
@@ -73,4 +100,29 @@ export default function Topbar({ user }) {
       </div>
     </header>
   );
+}
+
+function notificationIcon(type = "") {
+  if (type.includes("payment")) return "₹";
+  if (type.includes("review")) return "★";
+  if (type.includes("cancel") || type.includes("declin") || type.includes("release")) return "×";
+  if (type.includes("book") || type.includes("accept")) return "✓";
+  return "•";
+}
+
+function notificationColors(type = "") {
+  if (type.includes("payment")) return "bg-emerald-100 text-emerald-700";
+  if (type.includes("review")) return "bg-amber-100 text-amber-700";
+  if (type.includes("cancel") || type.includes("declin") || type.includes("release")) return "bg-rose-100 text-rose-700";
+  return "bg-[#e5e2ff] text-[#5149e8]";
+}
+
+function formatNotificationTime(value) {
+  const date = new Date(value);
+  if (!Number.isFinite(date.getTime())) return "";
+  const elapsed = Date.now() - date.getTime();
+  if (elapsed < 60_000) return "Just now";
+  if (elapsed < 3_600_000) return `${Math.floor(elapsed / 60_000)} min ago`;
+  if (elapsed < 86_400_000) return `${Math.floor(elapsed / 3_600_000)} hr ago`;
+  return date.toLocaleDateString(undefined, { day: "numeric", month: "short", year: date.getFullYear() === new Date().getFullYear() ? undefined : "numeric" });
 }

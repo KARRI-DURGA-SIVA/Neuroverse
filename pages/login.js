@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useRouter } from "next/router";
 import Link from "next/link";
 import { apiFetch } from "../lib/api-client";
+import GoogleAuthButton from "../components/GoogleAuthButton";
 
 export default function Login() {
   const [email, setEmail] = useState("");
@@ -52,6 +53,13 @@ export default function Login() {
               {loading ? "Logging in..." : "Log in"}
             </button>
           </form>
+
+          <div className="my-5 flex items-center gap-3" aria-hidden="true">
+            <span className="h-px flex-1 bg-gray-200" />
+            <span className="text-xs font-medium uppercase tracking-wider text-ink-400">or</span>
+            <span className="h-px flex-1 bg-gray-200" />
+          </div>
+          <GoogleAuthButton mode="login" onError={setError} />
 
           <p className="text-sm text-ink-500 text-center mt-6">
             New to NeuroVerse?{" "}

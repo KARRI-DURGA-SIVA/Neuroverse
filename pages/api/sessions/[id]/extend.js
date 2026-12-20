@@ -2,6 +2,7 @@ import { getPool } from "../../../../lib/db";
 const { getUserFromReq } = require("../../../../lib/auth");
 const { updateZoomMeetingDuration } = require("../../../../lib/zoom");
 const { PLATFORM_FEE_RATE } = require("../../../../lib/pricing");
+const { availableCreditsForLearner } = require("../../../../lib/sessionSettlement");
 
 export default async function handler(req, res) {
   const authUser = getUserFromReq(req);
@@ -42,7 +43,7 @@ export default async function handler(req, res) {
       const existing = existingResult.rows[0];
       if (Number(existing.extra_minutes) !== extraMinutes) throw new Error("Idempotency key was already used for another extension");
       await client.query("COMMIT");
-      if (existing.status === "completed") return res.status(200).json({ session, duplicate: true });
+      if (["completed", "reserved"].includes(existing.status)) return res.status(200).json({ session, duplicate: true });
       if (existing.status === "processing") return res.status(202).json({ processing: true, message: "This extension is already processing" });
       throw new Error("This extension attempt cannot be reused");
     }
@@ -69,19 +70,13 @@ export default async function handler(req, res) {
     const fee = round2(baseCredits * PLATFORM_FEE_RATE);
     const charge = round2(baseCredits + fee);
     const mentorCredits = round2(baseCredits - fee);
-    const learner = await client.query("SELECT credits FROM users WHERE id = $1 FOR UPDATE", [session.learner_id]);
-    if (Number(learner.rows[0]?.credits) < charge) {
+    const wallet = await availableCreditsForLearner(client, session.learner_id);
+    if (wallet.available < charge) {
       const error = new Error("Not enough wallet credits to extend this session");
       error.statusCode = 402;
       throw error;
     }
 
-    await client.query("UPDATE users SET credits = credits - $1 WHERE id = $2", [charge, session.learner_id]);
-    await client.query(
-      `INSERT INTO transactions (user_id, type, credits, description)
-       VALUES ($1,'spend',$2,$3)`,
-      [session.learner_id, -charge, `session:${sessionId}:extension:${idempotencyKey}:spend`]
-    );
     const created = await client.query(
       `INSERT INTO session_extensions
         (session_id, learner_id, idempotency_key, extra_minutes, base_credits,
@@ -103,9 +98,9 @@ export default async function handler(req, res) {
   } catch (error) {
     if (error.definitive) {
       await refundExtension(sessionId, extension);
-      return res.status(502).json({ error: `Zoom rejected the extension. Wallet credits were refunded. ${error.message}` });
+      return res.status(502).json({ error: `Zoom rejected the extension. The credit reservation was released; no credits were deducted. ${error.message}` });
     }
-    return res.status(202).json({ processing: true, error: "Zoom did not confirm the extension update. The wallet debit is held for reconciliation; do not retry." });
+    return res.status(202).json({ processing: true, error: "Zoom did not confirm the extension update. The credit reservation is held for reconciliation; do not retry." });
   }
 
   const finalize = await getPool().connect();
@@ -120,20 +115,17 @@ export default async function handler(req, res) {
     const session = sessionResult.rows[0];
     await finalize.query(
       `UPDATE sessions SET hours = hours + $2 / 60.0,
+         duration_minutes = COALESCE(duration_minutes, ROUND(hours * 60)::int) + $2,
+         session_end_at = $7,
          base_credits = base_credits + $3,
          platform_fee_credits = platform_fee_credits + $4,
          total_charged_to_learner = total_charged_to_learner + $5,
          credited_to_mentor = credited_to_mentor + $6
        WHERE id = $1`,
-      [sessionId, extraMinutes, extension.base_credits, extension.platform_fee_credits, extension.charge_credits, extension.mentor_credits]
+      [sessionId, extraMinutes, extension.base_credits, extension.platform_fee_credits, extension.charge_credits, extension.mentor_credits,
+        new Date(new Date(session.scheduled_start).getTime() + extension.newDuration * 60_000).toISOString()]
     );
-    await finalize.query("UPDATE users SET credits = credits + $1 WHERE id = $2", [extension.mentor_credits, session.mentor_id]);
-    await finalize.query(
-      `INSERT INTO transactions (user_id, type, credits, description)
-       VALUES ($1,'earn',$2,$3)`,
-      [session.mentor_id, extension.mentor_credits, `session:${sessionId}:extension:${idempotencyKey}:earn`]
-    );
-    await finalize.query("UPDATE session_extensions SET status = 'completed', updated_at = now() WHERE id = $1", [extension.id]);
+    await finalize.query("UPDATE session_extensions SET status = 'reserved', updated_at = now() WHERE id = $1", [extension.id]);
     await finalize.query("COMMIT");
     const updated = await finalize.query("SELECT * FROM sessions WHERE id = $1", [sessionId]);
     return res.status(200).json({ session: updated.rows[0] });
@@ -154,13 +146,7 @@ async function refundExtension(sessionId, extension) {
       await client.query("ROLLBACK");
       return;
     }
-    await client.query("UPDATE users SET credits = credits + $1 WHERE id = $2", [extension.charge_credits, extension.learner_id]);
-    await client.query(
-      `INSERT INTO transactions (user_id, type, credits, description)
-       VALUES ($1,'refund',$2,$3)`,
-      [extension.learner_id, extension.charge_credits, `session:${sessionId}:extension:${extension.idempotency_key}:refund`]
-    );
-    await client.query("UPDATE session_extensions SET status = 'refunded', updated_at = now() WHERE id = $1", [extension.id]);
+    await client.query("UPDATE session_extensions SET status = 'released', updated_at = now() WHERE id = $1", [extension.id]);
     await client.query("COMMIT");
   } catch (error) {
     await client.query("ROLLBACK");

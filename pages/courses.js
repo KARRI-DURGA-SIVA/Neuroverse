@@ -1,11 +1,13 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/router";
 import Layout from "../components/Layout";
 import { apiFetch } from "../lib/api-client";
 
 const COURSE_ACCENTS = ["#2858e8", "#ff4f32", "#171719", "#7eaa16"];
 
 export default function Courses() {
+  const router = useRouter();
   const [courses, setCourses] = useState([]);
   const [sessions, setSessions] = useState([]);
   const [query, setQuery] = useState("");
@@ -33,6 +35,13 @@ export default function Courses() {
     apiFetch("/api/sessions").then((data) => setSessions(data.sessions || [])).catch(() => {});
   }, []);
 
+  useEffect(() => {
+    if (!router.isReady || !router.query.book || !courses.length) return;
+    const course = courses.find((item) => String(item.id) === String(router.query.book));
+    if (course) openBooking(course);
+    router.replace("/courses", undefined, { shallow: true });
+  }, [router.isReady, router.query.book, courses]);
+
   const categories = [
     "All courses",
     "Programming",
@@ -50,6 +59,16 @@ export default function Courses() {
     return matchesCategory && searchable.includes(query.toLowerCase());
   });
   const displayedCourses = visibleCourses;
+
+  function openBooking(course) {
+    setSelectedCourse(course);
+    setBookingMessage("");
+    setBookingComplete(false);
+    setHours("1");
+    setSkillLevel("beginner");
+    setRequestKey(createRequestKey());
+    setScheduledStart("");
+  }
 
   async function bookCourse(user) {
     if (!selectedCourse || !hours || !scheduledStart) return;
@@ -163,15 +182,7 @@ export default function Courses() {
                         <Link href={`/courses/${course.id}`} className="btn-secondary px-3 py-2 text-sm">View</Link>
                         <button
                           type="button"
-                          onClick={() => {
-                            setSelectedCourse(course);
-                            setBookingMessage("");
-                            setBookingComplete(false);
-                            setHours("1");
-                            setSkillLevel("beginner");
-                            setRequestKey(createRequestKey());
-                            setScheduledStart("");
-                          }}
+                          onClick={() => openBooking(course)}
                           className="rounded-md bg-[#5149e8] px-3 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#423bd0]"
                         >
                           {getActiveCourseSession(sessions, course.id, user.id) ? "Choose time" : "Book"}
@@ -234,7 +245,7 @@ export default function Courses() {
                     </div>
                     <div>
                       <label htmlFor="booking-hours" className="label">Duration</label>
-                      <input id="booking-hours" type="number" min="0.5" max="8" step="0.5" className="input-field" value={hours} onChange={(event) => setHours(event.target.value)} />
+                      <input id="booking-hours" type="number" min="0.5" max="3" step="0.5" className="input-field" value={hours} onChange={(event) => setHours(event.target.value)} />
                     </div>
                     <div>
                       <label htmlFor="booking-time" className="label">Start time</label>

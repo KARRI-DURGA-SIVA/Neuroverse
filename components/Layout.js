@@ -34,9 +34,9 @@ export default function Layout({ children }) {
   return (
     <div className="min-h-screen bg-[#f8f9fc]">
       <Topbar user={user} />
-      <div className="flex min-h-[calc(100vh-64px)]">
+      <div className="flex min-h-[calc(100dvh-64px)]">
         <Sidebar user={user} />
-        <main className="min-w-0 flex-1 px-4 py-6 sm:px-6 lg:px-7">
+        <main className="min-w-0 flex-1 overflow-x-hidden px-3 pb-24 pt-5 sm:px-5 sm:pb-8 sm:pt-6 lg:px-7">
           <div className="mx-auto w-full max-w-[1500px]">
             {typeof children === "function" ? children({ user, setUser }) : children}
           </div>

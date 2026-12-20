@@ -138,6 +138,7 @@ export default function Wallet() {
           <div>
             <h1 className="text-2xl font-semibold text-ink-900">Wallet</h1>
             <p className="text-ink-500 text-sm mt-1">Current balance: <span className="font-semibold text-ink-900">{user.credits} credits</span></p>
+            <p className="mt-1 text-xs text-ink-500">Available: {user.available_credits ?? user.credits} credits · Reserved for upcoming sessions: {user.reserved_credits ?? 0} credits</p>
           </div>
 
           {notice && <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700">{notice}</div>}
@@ -152,7 +153,7 @@ export default function Wallet() {
                   <p className="text-2xl font-semibold text-ink-900">{p.credits}</p>
                   <p className="text-xs text-ink-500 mb-3">credits</p>
                   {p.priceINR ? <p className="text-sm text-ink-700 mb-3">₹{p.priceINR}</p> : <p className="text-sm text-ink-700 mb-3">${p.priceUSD}</p>}
-                  {razorpayEnabled && <button onClick={() => buyWithRazorpay(i, user)} disabled={buying === i || Boolean(pendingVerification)} className="btn-primary mb-2 w-full text-sm">{buying === i ? "Processing..." : pendingVerification ? "Verify previous payment first" : "Pay with Razorpay"}</button>}
+                  {razorpayEnabled && <button onClick={() => buyWithRazorpay(i, user)} disabled={buying === i || Boolean(pendingVerification)} className="btn-primary mb-2 w-full text-sm">{buying === i ? "Processing..." : pendingVerification ? "Verify previous payment first" : "Pay"}</button>}
                   {paymentEnabled && <button onClick={() => buy(i)} disabled={buying === i} className="btn-secondary w-full text-sm">{buying === i ? "Processing..." : "Pay with Stripe"}</button>}
                   {!razorpayEnabled && !paymentEnabled && <button disabled className="btn-primary w-full text-sm opacity-50">Payments unavailable</button>}
                 </div>

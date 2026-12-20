@@ -6,6 +6,8 @@ html, body {
   background-color: #fafafa;
   color: #111827;
   min-height: 100%;
+  max-width: 100%;
+  overflow-x: hidden;
 }
 
 body {
@@ -146,10 +148,15 @@ body {
 
 /* ---- Agentic AI assistant floating widget ---- */
 .agent-fab {
-  @apply fixed bottom-6 right-6 z-40 w-14 h-14 rounded-full bg-accent-500 hover:bg-accent-600 text-white shadow-hero flex items-center justify-center transition-transform hover:scale-105;
+  @apply fixed bottom-20 right-3 z-50 w-12 h-12 rounded-full bg-accent-500 hover:bg-accent-600 text-white shadow-hero flex items-center justify-center transition-transform hover:scale-105 sm:bottom-6 sm:right-6 sm:w-14 sm:h-14;
 }
 .agent-panel {
-  @apply fixed bottom-24 right-6 z-40 w-[380px] max-w-[92vw] h-[560px] max-h-[75vh] bg-white rounded-xl3 shadow-hero border border-gray-200 flex flex-col overflow-hidden;
+  @apply fixed inset-x-2 bottom-[8.5rem] z-50 flex h-[min(560px,calc(100dvh-10rem))] flex-col overflow-hidden rounded-xl3 border border-gray-200 bg-white shadow-hero sm:inset-x-auto sm:bottom-24 sm:right-6 sm:w-[380px] sm:max-w-[92vw] sm:max-h-[75dvh];
+}
+
+@media (max-height: 560px) {
+  .agent-panel { bottom: 4.5rem; height: calc(100dvh - 5rem); }
+  .agent-fab { bottom: 0.75rem; }
 }
 .agent-header {
   @apply bg-surface-900 text-white px-4 py-3.5 flex items-center justify-between shrink-0;

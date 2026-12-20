@@ -53,12 +53,12 @@ const ICONS = {
 export default function Sidebar({ user }) {
   const router = useRouter();
   return (
-    <aside className="sticky top-16 flex h-[calc(100vh-64px)] w-14 shrink-0 flex-col border-r border-[#e6e9f0] bg-white lg:w-[208px]">
-      <nav className="flex-1 space-y-5 overflow-y-auto px-2 py-5 lg:px-3">
+    <aside className="fixed inset-x-0 bottom-0 z-40 flex h-16 w-full shrink-0 border-t border-[#e6e9f0] bg-white/95 backdrop-blur sm:sticky sm:top-16 sm:h-[calc(100dvh-64px)] sm:w-14 sm:flex-col sm:border-r sm:border-t-0 sm:bg-white lg:w-[208px]">
+      <nav className="flex min-w-0 flex-1 items-center overflow-x-auto px-1 py-1 sm:block sm:space-y-5 sm:overflow-y-auto sm:px-2 sm:py-5 lg:px-3">
         {NAV_GROUPS.map((group, groupIndex) => (
-          <div key={groupIndex} className={groupIndex ? "border-t border-[#edf0f5] pt-4" : ""}>
+          <div key={groupIndex} className={`contents sm:block ${groupIndex ? "sm:border-t sm:border-[#edf0f5] sm:pt-4" : ""}`}>
             {group.label && <p className="hidden px-3 pb-2 text-[10px] font-semibold uppercase tracking-wider text-[#a1a8b7] lg:block">{group.label}</p>}
-            <div className="space-y-1">
+            <div className="contents sm:block sm:space-y-1">
               {group.items.map((item) => {
                 const active = router.pathname === item.href;
                 const Icon = ICONS[item.icon];
@@ -68,10 +68,10 @@ export default function Sidebar({ user }) {
                     href={item.href}
                     title={item.label}
                     aria-current={active ? "page" : undefined}
-                    className={`flex items-center justify-center gap-3 rounded-lg px-2 py-2.5 text-[13px] font-medium transition-colors lg:justify-start lg:px-3 ${active ? "bg-[#f0efff] text-[#5149e8]" : "text-[#68738a] hover:bg-[#f7f8fb] hover:text-[#35415b]"}`}
+                    className={`flex min-w-[4.25rem] flex-1 flex-col items-center justify-center gap-0.5 rounded-lg px-1 py-1.5 text-[10px] font-medium transition-colors sm:min-w-0 sm:flex-row sm:gap-3 sm:px-2 sm:py-2.5 sm:text-[13px] lg:justify-start lg:px-3 ${active ? "bg-[#f0efff] text-[#5149e8]" : "text-[#68738a] hover:bg-[#f7f8fb] hover:text-[#35415b]"}`}
                   >
                     <Icon className="h-[18px] w-[18px] shrink-0" width={18} height={18} />
-                    <span className="hidden lg:inline">{item.label}</span>
+                    <span className="max-w-full truncate sm:hidden lg:inline">{item.label}</span>
                   </Link>
                 );
               })}
@@ -79,7 +79,7 @@ export default function Sidebar({ user }) {
           </div>
         ))}
       </nav>
-      <Link href="/profile" className="flex items-center justify-center gap-2 border-t border-[#edf0f5] px-2 py-3 lg:justify-start lg:px-3" title={user?.name || "Profile"}>
+      <Link href="/profile" className="hidden items-center justify-center gap-2 border-t border-[#edf0f5] px-2 py-3 sm:flex lg:justify-start lg:px-3" title={user?.name || "Profile"}>
         <span className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#e9e7ff] text-xs font-semibold text-[#5149e8]">
           {user?.profile_pic ? <img src={user.profile_pic} alt="" className="h-full w-full object-cover" /> : (user?.name || "U").slice(0, 1).toUpperCase()}
         </span>

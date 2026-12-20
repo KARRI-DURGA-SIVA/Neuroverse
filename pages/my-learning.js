@@ -12,6 +12,7 @@ export default function MyLearning() {
   const [message, setMessage] = useState("");
   const [policyOpen, setPolicyOpen] = useState(false);
   const [confirmationTimes, setConfirmationTimes] = useState({});
+  const [clockNow, setClockNow] = useState(Date.now());
 
   useEffect(() => {
     apiFetch("/api/auth/me").then((d) => setUserId(d.user.id));
@@ -21,7 +22,15 @@ export default function MyLearning() {
       .catch((err) => { setCourses([]); setCourseError(err.message || "Could not load available courses."); });
   }, []);
 
+  useEffect(() => {
+    const timer = setInterval(() => setClockNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+
   const learnerSessions = sessions.filter((s) => s.learner_id === userId);
+  const upcomingSession = learnerSessions
+    .filter((session) => ["confirmed", "in_progress"].includes(session.status) && sessionEndTime(session) > clockNow)
+    .sort((left, right) => new Date(left.scheduled_start) - new Date(right.scheduled_start))[0];
   const displayedCourses = courses.slice(0, 3);
 
   async function cancelSession(session) {
@@ -49,7 +58,7 @@ export default function MyLearning() {
         body: JSON.stringify({ scheduledStart: new Date(localTime).toISOString() }),
       });
       setSessions((current) => current.map((item) => item.id === session.id ? { ...item, ...(result.session || {}), status: result.session?.status || "meeting_pending" } : item));
-      setMessage(result.processing ? "Wallet debit is being reconciled with Zoom. Do not confirm again." : "Schedule confirmed. Wallet credits were charged and the Zoom meeting is ready.");
+      setMessage(result.processing ? "The credit reservation is being reconciled with Zoom. Do not confirm again." : "Schedule confirmed. Credits are reserved and will only transfer after the Zoom session completes.");
     } catch (err) {
       setMessage(err.message || "Could not confirm this session.");
     } finally {
@@ -64,6 +73,21 @@ export default function MyLearning() {
           <h1 className="text-2xl font-semibold text-ink-900">My Learning</h1>
           <p className="text-ink-500 text-sm mt-1">Explore courses and track the sessions you've booked as a learner.</p>
         </div>
+
+        {upcomingSession && (
+          <section className="rounded-[24px] bg-slate-950 p-5 text-white shadow-lg sm:p-6" aria-labelledby="next-class-heading">
+            <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-center">
+              <div>
+                <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-violet-300">Next live class</p>
+                <h2 id="next-class-heading" className="mt-2 text-xl font-semibold">{upcomingSession.course_title}</h2>
+                <p className="mt-1 text-sm text-slate-300">with {upcomingSession.mentor_name} · {new Date(upcomingSession.scheduled_start).toLocaleString()}</p>
+                <p className="mt-3 font-mono text-lg font-semibold text-white" aria-live="polite">{sessionCountdown(upcomingSession, clockNow)}</p>
+                <p className="mt-1 text-xs text-slate-400">The countdown uses the agreed wall-clock schedule and continues during network interruptions.</p>
+              </div>
+              <Link href={`/session/${upcomingSession.id}`} className="btn-primary shrink-0 text-center text-sm">Open class portal</Link>
+            </div>
+          </section>
+        )}
 
         <section className="rounded-[24px] border border-slate-200 bg-gradient-to-br from-[#f9f7ff] via-white to-[#eef5ff] p-5 shadow-[0_12px_28px_rgba(15,23,42,0.04)] sm:p-6">
           <div className="flex items-center justify-between gap-3">
@@ -114,15 +138,15 @@ export default function MyLearning() {
               <div>
                 <p className="font-medium text-ink-900">{s.course_title} <span className="badge bg-ink-100 text-ink-700 ml-2">{s.status === "pending" ? "Awaiting mentor" : s.status === "accepted" ? "Accepted · confirm schedule" : s.status === "meeting_pending" ? "Zoom setup processing" : s.status === "declined" ? "Declined" : s.status}</span></p>
                 <p className="text-sm text-ink-500">with {s.mentor_name} · {s.skill_name} · {new Date(s.scheduled_start).toLocaleString()}</p>
-                <p className="text-xs text-ink-500 mt-1">{s.hours}h · {s.status === "pending" ? "No credits charged until mentor acceptance and your confirmation" : s.status === "accepted" ? `${s.total_charged_to_learner} credits due from wallet after schedule confirmation` : s.status === "meeting_pending" ? "Credits debited once; Zoom setup is being reconciled" : s.status === "declined" ? "No credits were charged" : s.payment_status === "refunded" ? "Wallet credits refunded" : `${s.total_charged_to_learner} credits charged`}</p>
+                <p className="text-xs text-ink-500 mt-1">{s.hours}h · {s.status === "pending" ? "No credits reserved until mentor acceptance and your confirmation" : s.status === "accepted" ? `${s.total_charged_to_learner} credits will be reserved after confirmation` : s.status === "meeting_pending" ? "Credits reserved; Zoom setup is being reconciled" : s.status === "declined" ? "No credits were deducted" : s.payment_status === "released" ? "Reservation released; no credits deducted" : s.payment_status === "reserved" ? `${s.total_charged_to_learner} credits reserved until successful completion` : `${s.total_charged_to_learner} credits paid after completion`}</p>
               </div>
               <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap">
-                {s.status === "confirmed" || s.status === "in_progress" ? <Link href={`/session/${s.id}`} className="btn-secondary text-sm">Open</Link> : <span className="text-xs text-ink-500">{s.status === "pending" ? "Request sent" : s.status === "accepted" ? "Awaiting your confirmation" : s.status === "meeting_pending" ? "Setting up meeting" : "Request closed"}</span>}
+                {s.status === "confirmed" || s.status === "in_progress" ? <Link href={`/session/${s.id}`} className="btn-secondary text-sm">Open session</Link> : <span className="text-xs text-ink-500">{s.status === "pending" ? "Request sent to mentor" : s.status === "accepted" ? "Accepted · confirm to create meeting" : s.status === "meeting_pending" ? "Zoom meeting being created" : s.status === "declined" ? "Request rejected" : s.status === "cancelled" ? "Withdrawn/cancelled" : "Request closed"}</span>}
                 {s.status === "pending" && <button disabled={workingId === s.id} onClick={() => cancelSession(s)} className="btn-secondary text-sm">{workingId === s.id ? "Withdrawing..." : "Withdraw request"}</button>}
                 {s.status === "accepted" && (
                   <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
                     <input aria-label={`Confirm schedule for ${s.course_title}`} type="datetime-local" min={new Date().toISOString().slice(0, 16)} value={confirmationTimes[s.id] || toLocalDateTime(s.scheduled_start)} onChange={(event) => setConfirmationTimes((current) => ({ ...current, [s.id]: event.target.value }))} className="input-field text-xs" />
-                    <button disabled={workingId === s.id} onClick={() => confirmSession(s)} className="btn-primary text-sm">{workingId === s.id ? "Confirming..." : `Confirm · ${s.total_charged_to_learner} credits`}</button>
+                    <button disabled={workingId === s.id} onClick={() => confirmSession(s)} className="btn-primary text-sm">{workingId === s.id ? "Confirming..." : `Confirm · ${s.total_charged_to_learner} credits · Create Zoom link`}</button>
                     <Link href="/wallet" className="btn-secondary text-sm">Add credits</Link>
                     <button disabled={workingId === s.id} onClick={() => cancelSession(s)} className="btn-secondary text-sm">Withdraw request</button>
                   </div>
@@ -142,7 +166,7 @@ export default function MyLearning() {
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4" onMouseDown={(event) => { if (event.target === event.currentTarget) setPolicyOpen(false); }}>
             <section role="dialog" aria-modal="true" aria-labelledby="cancel-policy-title" className="w-full max-w-sm bg-white p-6 shadow-xl">
               <h2 id="cancel-policy-title" className="text-lg font-semibold text-ink-900">Session confirmed</h2>
-              <p className="mt-2 text-sm leading-relaxed text-ink-500">Pending or accepted requests can be withdrawn before payment. Once you confirm the schedule and credits are charged, the booking cannot be cancelled.</p>
+              <p className="mt-2 text-sm leading-relaxed text-ink-500">Pending or accepted requests can be withdrawn. After confirmation, credits are reserved but remain in your wallet until the Zoom session successfully completes.</p>
               <button onClick={() => setPolicyOpen(false)} className="btn-primary mt-5 text-sm">Got it</button>
             </section>
           </div>
@@ -160,4 +184,22 @@ function toLocalDateTime(value) {
   const date = new Date(value);
   date.setMinutes(date.getMinutes() - date.getTimezoneOffset());
   return date.toISOString().slice(0, 16);
+}
+
+function sessionEndTime(session) {
+  const explicitEnd = new Date(session.session_end_at).getTime();
+  if (Number.isFinite(explicitEnd)) return explicitEnd;
+  return new Date(session.scheduled_start).getTime() + Number(session.hours) * 60 * 60 * 1000;
+}
+
+function sessionCountdown(session, now) {
+  const start = new Date(session.scheduled_start).getTime();
+  const end = sessionEndTime(session);
+  const target = now < start ? start : end;
+  const totalSeconds = Math.max(0, Math.floor((target - now) / 1000));
+  const hours = Math.floor(totalSeconds / 3600);
+  const minutes = Math.floor((totalSeconds % 3600) / 60);
+  const seconds = totalSeconds % 60;
+  const value = `${hours}h ${String(minutes).padStart(2, "0")}m ${String(seconds).padStart(2, "0")}s`;
+  return now < start ? `Starts in ${value}` : `Time remaining ${value}`;
 }

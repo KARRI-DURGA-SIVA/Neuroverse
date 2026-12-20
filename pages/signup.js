@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useRouter } from "next/router";
 import Link from "next/link";
 import { apiFetch } from "../lib/api-client";
+import GoogleAuthButton from "../components/GoogleAuthButton";
 
 const MAX_AVATAR_DIMENSION = 256; // px, keeps the stored data URL small
 const MAX_AVATAR_SOURCE_MB = 5;
@@ -122,7 +123,7 @@ export default function Signup() {
               <label className="label">Email</label>
               <input className="input-field" type="email" required value={form.email} onChange={(e) => update("email", e.target.value)} placeholder="you@example.com" />
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid gap-3 sm:grid-cols-2">
               <div>
                 <label className="label">Password</label>
                 <input className="input-field" type="password" required value={form.password} onChange={(e) => update("password", e.target.value)} placeholder="••••••••" />
@@ -148,6 +149,13 @@ export default function Signup() {
               {loading ? "Creating account..." : "Create account"}
             </button>
           </form>
+
+          <div className="my-5 flex items-center gap-3" aria-hidden="true">
+            <span className="h-px flex-1 bg-gray-200" />
+            <span className="text-xs font-medium uppercase tracking-wider text-ink-400">or</span>
+            <span className="h-px flex-1 bg-gray-200" />
+          </div>
+          <GoogleAuthButton mode="signup" onError={setError} />
 
           <p className="text-sm text-ink-500 text-center mt-6">
             Already have an account?{" "}
