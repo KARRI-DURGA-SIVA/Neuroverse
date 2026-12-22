@@ -1,0 +1,9 @@
+node_modules/
+.next/
+.next-assessment/
+.env
+.env.*
+!.env.example
+public/uploads/*
+!public/uploads/.gitkeep
+.DS_Store
