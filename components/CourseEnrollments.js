@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { apiFetch } from "../lib/api-client";
+import { formatSlotDate } from "../lib/slotDate";
 
 export default function CourseEnrollments() {
   const [userId, setUserId] = useState(null);
@@ -243,8 +244,7 @@ function createRequestKey() {
 }
 
 function formatSlot(slot) {
-  const date = new Date(`${String(slot.slot_date).slice(0, 10)}T00:00:00Z`);
-  const label = new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Kolkata", dateStyle: "medium" }).format(date);
+  const label = formatSlotDate(slot.slot_date) || "Date unavailable";
   return `${label}, ${formatTime(slot.start_time)}–${formatTime(slot.end_time)} IST`;
 }
 

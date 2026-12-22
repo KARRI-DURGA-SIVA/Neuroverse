@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import Layout from "../components/Layout";
 import { apiFetch } from "../lib/api-client";
+import { formatSlotDate } from "../lib/slotDate";
 
 const START_TIMES = Array.from({ length: 9 }, (_, index) => `${String(index + 9).padStart(2, "0")}:00`);
 
@@ -237,8 +238,8 @@ function formatTime(value) {
 }
 
 function formatSlot(slot) {
-  const date = new Date(`${slot.slot_date}T00:00:00`);
+  const date = formatSlotDate(slot.slot_date) || "Date unavailable";
   const start = formatTime(String(slot.start_time).slice(0, 5));
   const end = formatTime(String(slot.end_time).slice(0, 5));
-  return `${date.toLocaleDateString()} · ${start}–${end} IST`;
+  return `${date} · ${start}–${end} IST`;
 }
