@@ -1,32 +1,67 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/router";
-import { signInWithPopup } from "firebase/auth";
+import { getRedirectResult, signInWithPopup, signInWithRedirect } from "firebase/auth";
 import { apiFetch } from "../lib/api-client";
 import { getFirebaseGoogleAuth } from "../lib/firebase-client";
+import { beginGoogleSignIn, GOOGLE_REDIRECT_PENDING_KEY } from "../lib/google-auth-flow";
 
 export default function GoogleAuthButton({ mode = "login", onError }) {
   const [loading, setLoading] = useState(false);
   const router = useRouter();
+  const redirectResultHandled = useRef(false);
+
+  useEffect(() => {
+    let redirectPending;
+    try {
+      redirectPending = window.sessionStorage.getItem(GOOGLE_REDIRECT_PENDING_KEY) === "true";
+    } catch (error) {
+      onError?.(error.message || "Unable to restore Google sign-in. Please try again.");
+      return;
+    }
+
+    if (!redirectPending || redirectResultHandled.current) return;
+    redirectResultHandled.current = true;
+
+    try {
+      window.sessionStorage.removeItem(GOOGLE_REDIRECT_PENDING_KEY);
+    } catch (error) {
+      onError?.(error.message || "Unable to restore Google sign-in. Please try again.");
+      return;
+    }
+
+    setLoading(true);
+    onError?.("");
+    async function completeRedirectSignIn() {
+      try {
+        const { auth } = getFirebaseGoogleAuth();
+        const credential = await getRedirectResult(auth);
+        if (!credential) {
+          throw new Error("Google sign-in could not be completed. Please try again.");
+        }
+        await completeGoogleSignIn(credential, mode, router);
+      } catch (error) {
+        onError?.(getGoogleAuthErrorMessage(error));
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    completeRedirectSignIn();
+  }, [mode, onError, router]);
 
   async function continueWithGoogle() {
     setLoading(true);
     onError?.("");
     try {
       const { auth, provider } = getFirebaseGoogleAuth();
-      const credential = await signInWithPopup(auth, provider);
-      const idToken = await credential.user.getIdToken();
-      const result = await apiFetch("/api/auth/google", {
-        method: "POST",
-        body: JSON.stringify({ idToken }),
+      const credential = await beginGoogleSignIn(auth, provider, {
+        popup: signInWithPopup,
+        redirect: signInWithRedirect,
+        storage: window.sessionStorage,
       });
-      await router.push(result.isNewUser || mode === "signup" ? "/onboarding" : "/dashboard");
+      if (credential) await completeGoogleSignIn(credential, mode, router);
     } catch (error) {
-      const message = error?.code === "auth/popup-closed-by-user"
-        ? "Google sign-in was cancelled."
-        : error?.code === "auth/popup-blocked"
-          ? "Your browser blocked the Google sign-in window. Allow pop-ups and try again."
-          : error.message || "Google sign-in failed.";
-      onError?.(message);
+      onError?.(getGoogleAuthErrorMessage(error));
     } finally {
       setLoading(false);
     }
@@ -38,6 +73,23 @@ export default function GoogleAuthButton({ mode = "login", onError }) {
       {loading ? "Connecting to Google..." : "Continue with Google"}
     </button>
   );
+}
+
+async function completeGoogleSignIn(credential, mode, router) {
+  const idToken = await credential.user.getIdToken();
+  const result = await apiFetch("/api/auth/google", {
+    method: "POST",
+    body: JSON.stringify({ idToken }),
+  });
+  await router.push(result.isNewUser || mode === "signup" ? "/onboarding" : "/dashboard");
+}
+
+function getGoogleAuthErrorMessage(error) {
+  if (error?.code === "auth/popup-closed-by-user") return "Google sign-in was cancelled.";
+  if (error?.code === "auth/popup-blocked") return "Your browser blocked Google sign-in. Please allow redirects and try again.";
+  if (error?.code === "auth/unauthorized-domain") return "Google sign-in is not enabled for this domain. Please contact support.";
+  if (error?.code === "auth/operation-not-allowed") return "Google sign-in is not enabled for this account.";
+  return error?.message || "Google sign-in failed.";
 }
 
 function GoogleLogo() {
