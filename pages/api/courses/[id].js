@@ -25,7 +25,7 @@ export default async function handler(req, res) {
     );
     if (!result.rows.length) return res.status(404).json({ error: "Course not found" });
     const course = result.rows[0];
-    const price = computeSessionPrice({
+    const pricePerHour = computeSessionPrice({
       baseRate: Number(course.base_rate_credits),
       mentorLevel: course.mentor_level,
       skillDifficultyFactor: Number(course.difficulty_factor),
@@ -33,7 +33,21 @@ export default async function handler(req, res) {
       mentorTotalReviews: Number(course.total_reviews),
       hours: 1,
     });
-    return res.status(200).json({ course: { ...course, price_per_hour: price.pricePerHour } });
+    const totalPrice = computeSessionPrice({
+      baseRate: Number(course.base_rate_credits),
+      mentorLevel: course.mentor_level,
+      skillDifficultyFactor: Number(course.difficulty_factor),
+      mentorAvgRating: Number(course.avg_rating),
+      mentorTotalReviews: Number(course.total_reviews),
+      hours: Number(course.total_hours || 1),
+    });
+    return res.status(200).json({
+      course: {
+        ...course,
+        price_per_hour: pricePerHour.pricePerHour,
+        total_cost_credits: totalPrice.totalChargedToLearner,
+      },
+    });
   }
 
   if (req.method === "DELETE") {

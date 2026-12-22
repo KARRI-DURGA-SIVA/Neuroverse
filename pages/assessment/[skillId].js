@@ -111,7 +111,7 @@ export default function Assessment() {
         <div>
           <h1 className="text-2xl font-semibold text-ink-900">{skill ? `${skill.name} Assessment` : "Loading assessment..."}</h1>
           <p className="text-ink-500 text-sm mt-1">
-            {skill?.test_type === "code" ? "This test is code-based." : "This test is multiple choice."} Every test has 20 questions: 5 beginner, 5 intermediate, 6 advanced, and 4 expert.
+            {skill?.test_type === "code" ? "This test is code-based." : "This test is multiple choice."} Results are Beginner (35% to below 51%), Intermediate (51% to below 81%), or Expert (81–100%); below 35% is not eligible to teach this skill.
           </p>
         </div>
 
@@ -129,7 +129,7 @@ export default function Assessment() {
           <div className="card space-y-4 border-l-4 border-accent-500 p-5">
             <div>
               <p className="text-sm font-semibold text-ink-900">Assessment ready</p>
-              <p className="mt-1 text-xs text-ink-500">20 questions: 5 beginner, 5 intermediate, 6 advanced, and 4 expert. Your score and skill level are saved when you submit.</p>
+              <p className="mt-1 text-xs text-ink-500">20 questions: 5 beginner, 5 intermediate, 6 advanced, and 4 expert difficulty. Your server-graded score and level are saved when you submit.</p>
               <p className="mt-2 text-xs text-ink-500">Tab changes are recorded. You can still use normal browser and computer controls.</p>
             </div>
             {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
@@ -203,7 +203,7 @@ export default function Assessment() {
             </p>
             <div className="mt-4 flex justify-center gap-3">
               <button onClick={retake} className="btn-secondary">Retake with new questions</button>
-              <button onClick={() => router.push(`/mentors/match?skillId=${skillId}${["beginner", "intermediate", "advanced", "expert"].includes(result.classifiedLevel) ? `&targetLevel=${result.classifiedLevel}` : ""}`)} className="btn-secondary">Find a mentor</button>
+              <button onClick={() => router.push(`/mentors/match?skillId=${skillId}${["beginner", "intermediate", "expert"].includes(result.classifiedLevel) ? `&targetLevel=${result.classifiedLevel}` : ""}`)} className="btn-secondary">Find a mentor</button>
               {result.classifiedLevel !== "not_assessed" && <button onClick={() => router.push("/teach")} className="btn-primary">Go to Teach</button>}
             </div>
           </div>

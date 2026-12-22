@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import Layout from "../components/Layout";
 import { apiFetch } from "../lib/api-client";
+import CourseEnrollments from "../components/CourseEnrollments";
 
 const STATUS_STYLES = {
   pending: "bg-amber-50 text-amber-700",
@@ -44,7 +45,7 @@ export default function Mentoring() {
     return () => { active = false; };
   }, []);
 
-  const mentorSessions = sessions;
+  const mentorSessions = sessions.filter((session) => !session.enrollment_id);
   const pendingRequests = mentorSessions.filter((session) => session.status === "pending");
   const otherSessions = mentorSessions.filter((session) => session.status !== "pending");
 
@@ -70,7 +71,7 @@ export default function Mentoring() {
         body: JSON.stringify({ status, reason }),
       });
       setSessions((current) => current.map((item) => item.id === session.id ? { ...item, ...result.session } : item));
-      setMessage(status === "accepted" ? "Request accepted. The learner must confirm the schedule and reserve wallet credits before the meeting is created." : "Request rejected. The learner has been notified.");
+      setMessage(status === "accepted" ? "Session request accepted." : "Request rejected. The learner has been notified.");
       setRejecting(null);
       setRejectReason("");
     } catch (err) {
@@ -107,6 +108,8 @@ export default function Mentoring() {
             {loading ? "Refreshing..." : "Refresh requests"}
           </button>
         </div>
+
+        <CourseEnrollments />
 
         <div className="space-y-3">
           {message && <p role="status" className="text-sm text-accent-700">{message}</p>}

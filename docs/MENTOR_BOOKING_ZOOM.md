@@ -4,15 +4,17 @@ This document covers the complete Mentor Booking + Automated Zoom Meeting system
 
 ## Overview
 
-A learner selects a mentor/course, skill/target level, date, time and duration, then submits a booking request. The mentor sees the request in **Mentoring → Session Requests** and can **Accept Request** or **Reject Request**. If accepted, the learner confirms the schedule from **My Learning** (wallet credits are debited), the system creates a Zoom meeting via the official Zoom API, stores the join link securely (only accessible to authorized participants), schedules automatic termination at the end of the session via a durable database job queue, and the session ends automatically at the scheduled time.
+Learners request enrollment in a course. After mentor acceptance, the course enrollment links them until the required number of one-hour sessions is completed. The mentor publishes open 9 AM–6 PM IST slots; all active learners linked to that mentor see the same availability. Booking a slot reserves one hour's credits and creates a separate participant-only Zoom meeting. Credits transfer to the mentor only after successful session completion; cancellation releases the hold and reopens the slot.
 
 ## New workflow (how to use)
 
-1. **Learner** finds a mentor (existing flow via courses/mentors). On the course/mentor page they choose **date/time/duration** and click **Send request** (booking becomes `PENDING`).
-2. **Mentor** opens **Mentoring → Session Requests**. They see learner info, course/skill, requested date/time/duration/end time and status. Click **Accept Request** or **Reject Request** (with optional reason). Rejecting notifies the learner and **does not** create a Zoom meeting.
-3. **Learner** opens **My Learning**. For an accepted request they pick/confirm the schedule and click **Confirm · X credits · Create Zoom link**. Wallet credits are charged once; on success a Zoom meeting is created and the status becomes `CONFIRMED` with a join link visible to both participants.
-4. **Both participants** open **Session → [session]** to see the meeting card, **Join Zoom Meeting** button, session chat/files, and (for learners while in-session) the **Extend session** option. The countdown shows time until start/end.
-5. **Automatic termination**: at `session_end_at + 60s` a durable worker/job attempts to end the Zoom meeting via the Zoom API. If already ended, it's treated idempotently.
+1. **Learner** requests enrollment from Courses or mentor matching. No credits are reserved.
+2. **Mentor** accepts or declines the course request in **Mentoring → Course enrollments**.
+3. **Mentor** publishes individual one-hour slots in **Teach**. Start times are 9 AM through 5 PM, so each session ends no later than 6 PM IST. Open slots are shared with all active learners linked to that mentor.
+4. **Learner** books one open slot per day in **My Learning**. The database transaction locks the slot and both participants, checks available wallet credits and conflicts, marks the slot booked, and reserves the hour's charge plus platform fee.
+5. **The app** creates an independent Zoom meeting for that session. Only the learner and mentor can access its join URL. On completion, the learner is charged and the mentor is credited; cancellation releases the hold and reopens the slot.
+6. Course progress is the count of completed sessions, e.g. `5/30 hours`, shown to both participants. The enrollment closes when its total course hours are completed.
+7. **Automatic termination** remains driven by the existing durable meeting job at `session_end_at + 60s`.
 
 ## Database changes (additive)
 
@@ -24,6 +26,12 @@ Applied by `npm run db:init` (see `lib/init-db.js`):
   - Backfills for existing rows
   - Indexes for participant/status/time and `zoom_meeting_id` uniqueness
   - `session_meeting_jobs` table (durable queue): `session_id`, `job_type`, `run_at`, `status` (`pending|running|completed|failed|skipped`), `attempts`, `max_attempts`, `locked_at`, `last_error`, `result`, unique `(session_id, job_type)`
+- `lib/course-booking-schema.sql` (additive migration):
+  - `courses.total_hours` (existing courses default to one hour)
+  - `course_enrollments` for pending/active/declined/completed learner links
+  - `mentor_slots` for one-hour IST availability
+  - `sessions.enrollment_id` and `sessions.slot_id`, plus unique indexes for active slot bookings and one learner booking per date
+  - Reclassifies existing assessment, user-skill, course mentor-level, and assistant preference data from the new score bands
 
 **Status model (separate booking vs meeting):**
 - Booking (`sessions.status`): `pending | accepted | meeting_pending | confirmed | in_progress | completed | declined | cancelled` (unchanged naming for backward compatibility)

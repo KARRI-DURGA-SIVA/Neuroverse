@@ -9,10 +9,14 @@ export default function Onboarding() {
   const [customKnown, setCustomKnown] = useState("");
   const [customLearning, setCustomLearning] = useState("");
   const [saving, setSaving] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [message, setMessage] = useState("");
   const router = useRouter();
 
   useEffect(() => {
-    apiFetch("/api/skills").then((d) => setSkills(d.skills));
+    apiFetch("/api/skills")
+      .then((data) => setSkills(data.skills || []))
+      .catch((error) => setMessage(error.message || "Could not load skills."));
   }, []);
 
   function toggle(list, setList, skillId) {
@@ -20,21 +24,31 @@ export default function Onboarding() {
   }
 
   async function addCustom(which) {
-    const name = which === "known" ? customKnown : customLearning;
-    if (!name.trim()) return;
-    const { skill } = await apiFetch("/api/skills", { method: "POST", body: JSON.stringify({ name }) });
-    setSkills((prev) => (prev.find((s) => s.id === skill.id) ? prev : [...prev, skill]));
-    if (which === "known") {
-      setKnown((prev) => [...prev, skill.id]);
-      setCustomKnown("");
-    } else {
-      setLearning((prev) => [...prev, skill.id]);
-      setCustomLearning("");
+    const name = (which === "known" ? customKnown : customLearning).trim();
+    if (!name || adding) return;
+    setAdding(true);
+    setMessage("");
+    try {
+      const { skill } = await apiFetch("/api/skills", { method: "POST", body: JSON.stringify({ name }) });
+      setSkills((prev) => (prev.find((item) => item.id === skill.id) ? prev : [...prev, skill]));
+      if (which === "known") {
+        setKnown((prev) => (prev.includes(skill.id) ? prev : [...prev, skill.id]));
+        setCustomKnown("");
+      } else {
+        setLearning((prev) => (prev.includes(skill.id) ? prev : [...prev, skill.id]));
+        setCustomLearning("");
+      }
+    } catch (error) {
+      setMessage(error.message || "Could not add that skill. Please try again.");
+    } finally {
+      setAdding(false);
     }
   }
 
   async function finish() {
+    if (saving) return;
     setSaving(true);
+    setMessage("");
     try {
       await apiFetch("/api/user/skills", {
         method: "POST",
@@ -44,6 +58,8 @@ export default function Onboarding() {
         }),
       });
       router.push("/dashboard");
+    } catch (error) {
+      setMessage(error.message || "Your skills could not be saved. Please try again.");
     } finally {
       setSaving(false);
     }
@@ -63,6 +79,7 @@ export default function Onboarding() {
           customValue={customKnown}
           onCustomChange={setCustomKnown}
           onAddCustom={() => addCustom("known")}
+          adding={adding}
         />
 
         <div className="h-6" />
@@ -75,10 +92,12 @@ export default function Onboarding() {
           customValue={customLearning}
           onCustomChange={setCustomLearning}
           onAddCustom={() => addCustom("learning")}
+          adding={adding}
           accent="indigo"
         />
 
-        <button onClick={finish} disabled={saving} className="btn-primary w-full mt-8">
+        {message && <p role="alert" className="mt-4 text-sm text-red-700">{message}</p>}
+        <button type="button" onClick={finish} disabled={saving} className="btn-primary w-full mt-8 disabled:opacity-60">
           {saving ? "Saving..." : "Continue to Dashboard"}
         </button>
       </div>
@@ -86,7 +105,7 @@ export default function Onboarding() {
   );
 }
 
-function SkillPicker({ title, skills, selected, onToggle, customValue, onCustomChange, onAddCustom }) {
+function SkillPicker({ title, skills, selected, onToggle, customValue, onCustomChange, onAddCustom, adding }) {
   return (
     <div>
       <h2 className="text-sm font-semibold text-ink-900 mb-3">{title}</h2>
@@ -113,9 +132,9 @@ function SkillPicker({ title, skills, selected, onToggle, customValue, onCustomC
           placeholder="Not listed? Type a skill and press Add"
           value={customValue}
           onChange={(e) => onCustomChange(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), onAddCustom())}
+          onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), !adding && onAddCustom())}
         />
-        <button type="button" onClick={onAddCustom} className="btn-secondary shrink-0">Add</button>
+        <button type="button" disabled={adding || !customValue.trim()} onClick={onAddCustom} className="btn-secondary shrink-0 disabled:opacity-60">{adding ? "Adding..." : "Add"}</button>
       </div>
     </div>
   );

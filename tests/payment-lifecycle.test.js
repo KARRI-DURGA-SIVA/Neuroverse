@@ -9,17 +9,17 @@ const { canJoinSession, resolveSessionWindow } = require("../lib/sessionTime");
 test("session pricing uses selected level and duration", () => {
   const beginner = computeSessionPrice({
     baseRate: 20,
-    mentorLevel: "advanced",
+    mentorLevel: "expert",
     sessionLevel: "beginner",
     skillDifficultyFactor: 1,
     mentorAvgRating: 0,
     mentorTotalReviews: 0,
     hours: 2,
   });
-  const advanced = computeSessionPrice({
+  const expert = computeSessionPrice({
     baseRate: 20,
     mentorLevel: "beginner",
-    sessionLevel: "advanced",
+    sessionLevel: "expert",
     skillDifficultyFactor: 1,
     mentorAvgRating: 0,
     mentorTotalReviews: 0,
@@ -28,8 +28,8 @@ test("session pricing uses selected level and duration", () => {
 
   assert.equal(beginner.pricePerHour, 10);
   assert.equal(beginner.totalChargedToLearner, 22);
-  assert.equal(advanced.pricePerHour, 30);
-  assert.equal(advanced.totalChargedToLearner, 66);
+  assert.equal(expert.pricePerHour, 40);
+  assert.equal(expert.totalChargedToLearner, 88);
 });
 
 test("session scheduling supports up to three hours and rejects longer bookings", () => {

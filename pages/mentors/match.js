@@ -11,12 +11,8 @@ export default function MentorMatch() {
   const [availability, setAvailability] = useState("");
   const [result, setResult] = useState(null);
   const [loading, setLoading] = useState(false);
-  const [selected, setSelected] = useState(null);
-  const [hours, setHours] = useState(1);
-  const [scheduledStart, setScheduledStart] = useState("");
-  const [booking, setBooking] = useState(false);
   const [bookingMsg, setBookingMsg] = useState("");
-  const [requestKey, setRequestKey] = useState("");
+  const [requestingCourseId, setRequestingCourseId] = useState("");
 
   async function search(level = targetLevel) {
     if (!skillId) return;
@@ -40,28 +36,26 @@ export default function MentorMatch() {
 
   useEffect(() => {
     if (!router.isReady || !skillId) return;
-    const level = ["beginner", "intermediate", "advanced", "expert"].includes(requestedTargetLevel)
+    const level = ["beginner", "intermediate", "expert"].includes(requestedTargetLevel)
       ? requestedTargetLevel
       : null;
     if (level) setTargetLevel(level);
     search(level);
   }, [router.isReady, skillId, requestedTargetLevel]);
 
-  async function bookSession() {
-    if (!selected || !scheduledStart) return;
-    setBooking(true);
+  async function requestCourse(course) {
+    setRequestingCourseId(String(course.courseId));
     setBookingMsg("");
     try {
-      const res = await apiFetch("/api/sessions/book", {
+      await apiFetch("/api/enrollments", {
         method: "POST",
-        body: JSON.stringify({ courseId: selected.courseId, hours, scheduledStart, skillLevel: targetLevel, requestKey }),
+        body: JSON.stringify({ courseId: course.courseId }),
       });
-      setBookingMsg("Request sent. After mentor acceptance, confirm the schedule from My Learning to spend wallet credits and book the session.");
-      setSelected(null);
+      setBookingMsg("Course request sent. No credits are reserved until you book an open one-hour slot after acceptance.");
     } catch (err) {
-      setBookingMsg(err.message);
+      setBookingMsg(err.message || "Could not request this course.");
     } finally {
-      setBooking(false);
+      setRequestingCourseId("");
     }
   }
 
@@ -81,7 +75,6 @@ export default function MentorMatch() {
             <select className="input-field" value={targetLevel || result?.targetLevel || "intermediate"} onChange={(e) => setTargetLevel(e.target.value)}>
               <option value="beginner">Beginner</option>
               <option value="intermediate">Intermediate</option>
-              <option value="advanced">Advanced</option>
               <option value="expert">Expert</option>
             </select>
           </div>
@@ -132,7 +125,9 @@ export default function MentorMatch() {
               </div>
               <div className="text-right shrink-0">
                 <p className="text-lg font-semibold text-ink-900">{m.totalCreditsPerHour} <span className="text-xs font-normal text-ink-500">credits/hr incl. fee</span></p>
-                <button onClick={() => { setSelected(m); setRequestKey(`${Date.now()}-${Math.random().toString(36).slice(2)}`); }} className="btn-primary text-sm mt-2">Book session</button>
+                <button disabled={Boolean(requestingCourseId)} onClick={() => requestCourse(m)} className="btn-primary text-sm mt-2">
+                  {requestingCourseId === String(m.courseId) ? "Sending..." : "Request course"}
+                </button>
               </div>
             </div>
           ))}
@@ -141,22 +136,6 @@ export default function MentorMatch() {
           )}
         </div>
 
-        {selected && (
-          <div className="fixed inset-0 bg-black/30 flex items-center justify-center z-40 px-4">
-            <div className="card p-6 w-full max-w-sm">
-              <h3 className="font-semibold text-ink-900 mb-1">Book with {selected.mentorName}</h3>
-              <p className="text-sm text-ink-500 mb-4">{selected.totalCreditsPerHour} credits/hr including fee · {selected.suitabilityPercent}% match</p>
-              <label className="label">Hours</label>
-              <input type="number" min="0.5" step="0.5" className="input-field mb-3" value={hours} onChange={(e) => setHours(e.target.value)} />
-              <label className="label">Start time</label>
-              <input type="datetime-local" className="input-field mb-4" value={scheduledStart} onChange={(e) => setScheduledStart(e.target.value)} />
-              <div className="flex gap-2">
-                <button onClick={() => setSelected(null)} className="btn-secondary flex-1">Cancel</button>
-                <button onClick={bookSession} disabled={booking} className="btn-primary flex-1">{booking ? "Sending..." : "Send request"}</button>
-              </div>
-            </div>
-          </div>
-        )}
       </div>
     </Layout>
   );

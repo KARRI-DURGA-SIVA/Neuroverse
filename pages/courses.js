@@ -9,36 +9,26 @@ const COURSE_ACCENTS = ["#2858e8", "#ff4f32", "#171719", "#7eaa16"];
 export default function Courses() {
   const router = useRouter();
   const [courses, setCourses] = useState([]);
-  const [sessions, setSessions] = useState([]);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("All courses");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [selectedCourse, setSelectedCourse] = useState(null);
-  const [hours, setHours] = useState("1");
-  const [skillLevel, setSkillLevel] = useState("beginner");
-  const [requestKey, setRequestKey] = useState("");
-  const [skillLevelFactors, setSkillLevelFactors] = useState({ beginner: 0.5, intermediate: 1, advanced: 1.5 });
-  const [scheduledStart, setScheduledStart] = useState("");
-  const [booking, setBooking] = useState(false);
-  const [bookingMessage, setBookingMessage] = useState("");
-  const [bookingComplete, setBookingComplete] = useState(false);
+  const [requestingCourseId, setRequestingCourseId] = useState(null);
+  const [requestMessage, setRequestMessage] = useState("");
 
   useEffect(() => {
     apiFetch("/api/courses")
       .then((data) => {
         setCourses(data.courses || []);
-        if (data.skillLevelFactors) setSkillLevelFactors(data.skillLevelFactors);
       })
       .catch((err) => { setCourses([]); setError(err.message || "Could not load courses."); })
       .finally(() => setLoading(false));
-    apiFetch("/api/sessions").then((data) => setSessions(data.sessions || [])).catch(() => {});
   }, []);
 
   useEffect(() => {
     if (!router.isReady || !router.query.book || !courses.length) return;
     const course = courses.find((item) => String(item.id) === String(router.query.book));
-    if (course) openBooking(course);
+    if (course) requestEnrollment(course);
     router.replace("/courses", undefined, { shallow: true });
   }, [router.isReady, router.query.book, courses]);
 
@@ -60,52 +50,24 @@ export default function Courses() {
   });
   const displayedCourses = visibleCourses;
 
-  function openBooking(course) {
-    setSelectedCourse(course);
-    setBookingMessage("");
-    setBookingComplete(false);
-    setHours("1");
-    setSkillLevel("beginner");
-    setRequestKey(createRequestKey());
-    setScheduledStart("");
-  }
-
-  async function bookCourse(user) {
-    if (!selectedCourse || !hours || !scheduledStart) return;
-    const requestedStart = new Date(scheduledStart);
-    const requestedEnd = requestedStart.getTime() + Number(hours) * 60 * 60 * 1000;
-    const overlappingSession = sessions.find((session) => {
-      if (!["pending", "accepted", "meeting_pending", "confirmed", "in_progress"].includes(session.status)) return false;
-      const involvesUser = session.learner_id === user.id || session.mentor_id === user.id
-        || session.learner_id === selectedCourse.mentor_id || session.mentor_id === selectedCourse.mentor_id;
-      const sessionStart = new Date(session.scheduled_start).getTime();
-      const sessionEnd = sessionStart + Number(session.hours) * 60 * 60 * 1000;
-      return involvesUser && requestedStart.getTime() < sessionEnd && requestedEnd > sessionStart;
-    });
-    if (overlappingSession) {
-      setBookingMessage("You already have a pending or booked session at this time. Choose a different time.");
-      return;
-    }
-
-    setBooking(true);
-    setBookingMessage("");
+  async function requestEnrollment(course) {
+    setRequestingCourseId(course.id);
+    setRequestMessage("");
     try {
-      const result = await apiFetch("/api/sessions/book", {
+      await apiFetch("/api/enrollments", {
         method: "POST",
-        body: JSON.stringify({ courseId: selectedCourse.id, hours, scheduledStart, skillLevel, requestKey }),
+        body: JSON.stringify({ courseId: course.id }),
       });
-      setSessions((current) => [...current, result.session]);
-      setBookingComplete(true);
+      setRequestMessage(`Course request sent to ${course.mentor_name}. Credits are not reserved until you book a session.`);
     } catch (err) {
-      setBookingMessage(err.message || "We could not book this session. Please try again.");
+      setRequestMessage(err.message || "Could not send this course request.");
     } finally {
-      setBooking(false);
+      setRequestingCourseId(null);
     }
   }
 
   return (
     <Layout>
-      {({ user }) => (
       <div className="space-y-7 pb-10">
         <div className="hero-dark marketplace-banner">
           <div className="hero-glow-a" />
@@ -135,6 +97,8 @@ export default function Courses() {
           </label>
           <p className="text-sm text-ink-500">{loading ? "Loading courses..." : `${displayedCourses.length} ${displayedCourses.length === 1 ? "course" : "courses"}`}</p>
         </div>
+        {requestMessage && <p role="status" className="text-sm text-accent-700">{requestMessage}</p>}
+        {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
 
         <nav aria-label="Filter courses by category" className="flex gap-2 overflow-x-auto pb-1">
           {categories.map((item) => (
@@ -177,24 +141,22 @@ export default function Courses() {
                       </div>
                     </div>
                     <div className="mt-4 flex items-center justify-between gap-3">
-                      <p className="text-xs text-ink-500"><span className="font-semibold text-ink-900">{Number(course.price_per_hour || course.base_rate_credits).toFixed(0)} credits</span> / hour</p>
+                      <p className="text-xs text-ink-500">
+                        {course.total_hours} hours · <span className="font-semibold text-ink-900">{Number(course.price_per_hour || course.base_rate_credits).toFixed(0)} credits/hour</span>
+                        <span className="block mt-1">Total: {Number(course.total_cost_credits || 0).toFixed(2)} credits incl. fee</span>
+                      </p>
                       <div className="flex items-center gap-2">
                         <Link href={`/courses/${course.id}`} className="btn-secondary px-3 py-2 text-sm">View</Link>
                         <button
                           type="button"
-                          onClick={() => openBooking(course)}
+                          onClick={() => requestEnrollment(course)}
+                          disabled={requestingCourseId === course.id}
                           className="rounded-md bg-[#5149e8] px-3 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#423bd0]"
                         >
-                          {getActiveCourseSession(sessions, course.id, user.id) ? "Choose time" : "Book"}
+                          {requestingCourseId === course.id ? "Sending..." : "Request course"}
                         </button>
                       </div>
                     </div>
-                    {getActiveCourseSession(sessions, course.id, user.id) && (
-                      <p className="mt-2 text-right text-xs text-ink-500">
-                        {getActiveCourseSession(sessions, course.id, user.id).status === "pending" ? "Request awaiting mentor" : getActiveCourseSession(sessions, course.id, user.id).status === "accepted" ? "Awaiting your schedule confirmation" : getActiveCourseSession(sessions, course.id, user.id).status === "meeting_pending" ? "Setting up Zoom meeting" : "Already booked"}
-                        {" · "}{new Date(getActiveCourseSession(sessions, course.id, user.id).scheduled_start).toLocaleString()}
-                      </p>
-                    )}
                   </div>
                 </div>
               </article>
@@ -210,76 +172,7 @@ export default function Courses() {
           </div>
         )}
 
-        {selectedCourse && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#182039]/45 px-4 py-6" onMouseDown={(event) => {
-            if (event.target === event.currentTarget && !booking) setSelectedCourse(null);
-          }}>
-            <section role="dialog" aria-modal="true" aria-labelledby="booking-title" className="w-full max-w-md bg-white p-6 shadow-xl">
-              <div className="flex items-start justify-between gap-4">
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-[0.12em] text-[#5149e8]">{bookingComplete ? "Mentor notified" : "Book a mentoring session"}</p>
-                  <h2 id="booking-title" className="mt-2 text-xl font-semibold text-ink-900">{bookingComplete ? "Request sent" : selectedCourse.title}</h2>
-                  {!bookingComplete && <p className="mt-1 text-sm text-ink-500">with {selectedCourse.mentor_name}</p>}
-                </div>
-                <button type="button" aria-label="Close booking dialog" disabled={booking} onClick={() => setSelectedCourse(null)} className="flex h-8 w-8 shrink-0 items-center justify-center text-lg text-ink-500 hover:bg-gray-100">×</button>
-              </div>
-              {bookingComplete ? (
-                <div className="mt-5 border-y border-gray-200 py-5">
-                  <div className="flex h-11 w-11 items-center justify-center rounded-full bg-[#e6f7ee] text-xl font-semibold text-[#16864b]" aria-label="Success">✓</div>
-                  <p className="mt-4 text-sm leading-relaxed text-ink-700">Your request was sent to {selectedCourse.mentor_name}. They will review the time and you’ll get a notification when they respond.</p>
-                  <p className="mt-2 text-xs text-ink-500">This session is not booked yet. No credits are charged until the mentor accepts and you confirm the schedule.</p>
-                  <button type="button" onClick={() => setSelectedCourse(null)} className="btn-primary mt-5 text-sm">Done</button>
-                </div>
-              ) : (
-                <>
-                  <p className="mt-4 border-y border-gray-200 py-3 text-sm text-ink-500">{Number(selectedCourse.price_per_hour || selectedCourse.base_rate_credits).toFixed(0)} credits per hour. The final total includes the platform fee.</p>
-                  <div className="mt-5 grid gap-4 sm:grid-cols-2">
-                    <div>
-                      <label htmlFor="booking-level" className="label">Your target skill level</label>
-                      <select id="booking-level" className="input-field" value={skillLevel} onChange={(event) => setSkillLevel(event.target.value)}>
-                        <option value="beginner">Beginner</option>
-                        <option value="intermediate">Intermediate</option>
-                        <option value="advanced">Advanced</option>
-                        <option value="expert">Expert</option>
-                      </select>
-                    </div>
-                    <div>
-                      <label htmlFor="booking-hours" className="label">Duration</label>
-                      <input id="booking-hours" type="number" min="0.5" max="3" step="0.5" className="input-field" value={hours} onChange={(event) => setHours(event.target.value)} />
-                    </div>
-                    <div>
-                      <label htmlFor="booking-time" className="label">Start time</label>
-                      <input id="booking-time" type="datetime-local" min={new Date().toISOString().slice(0, 16)} className="input-field" value={scheduledStart} onChange={(event) => setScheduledStart(event.target.value)} />
-                    </div>
-                  </div>
-                  {(() => {
-                    const mentorFactor = skillLevelFactors[selectedCourse.mentor_level] || 1;
-                    const hourly = Number(selectedCourse.price_per_hour || selectedCourse.base_rate_credits) * (skillLevelFactors[skillLevel] || 1) / mentorFactor;
-                    const estimate = Math.round(hourly * Number(hours || 0) * 1.1 * 100) / 100;
-                    return <p className="mt-4 text-sm text-ink-700">Estimated total: <strong>{estimate.toFixed(2)} credits</strong> for {hours || 0} hour(s), including the platform fee. Final price is confirmed by the server.</p>;
-                  })()}
-                  {bookingMessage && <p role="alert" className="mt-4 text-sm text-red-700">{bookingMessage}</p>}
-                  <div className="mt-6 flex justify-end gap-2">
-                    <button type="button" disabled={booking} onClick={() => setSelectedCourse(null)} className="btn-secondary text-sm">Cancel</button>
-                    <button type="button" disabled={booking || !hours || !scheduledStart} onClick={() => bookCourse(user)} className="btn-primary text-sm disabled:cursor-not-allowed disabled:opacity-50">{booking ? "Sending request..." : "Send request"}</button>
-                  </div>
-                </>
-              )}
-            </section>
-          </div>
-        )}
       </div>
-      )}
     </Layout>
   );
-}
-
-function getActiveCourseSession(sessions, courseId, userId) {
-  return sessions.find((session) => session.course_id === courseId
-    && session.learner_id === userId
-    && ["pending", "accepted", "meeting_pending", "confirmed", "in_progress"].includes(session.status));
-}
-
-function createRequestKey() {
-  return `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }

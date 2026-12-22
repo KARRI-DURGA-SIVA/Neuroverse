@@ -43,7 +43,7 @@ ALTER TABLE skills ADD COLUMN IF NOT EXISTS is_custom BOOLEAN NOT NULL DEFAULT f
 ALTER TABLE skills ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT now();
 
 -- type: 'known' | 'learning'
--- level: 'beginner' | 'intermediate' | 'advanced' | 'expert' (only for known skills after assessment)
+-- level: 'beginner' | 'intermediate' | 'expert' (only for known skills after assessment)
 CREATE TABLE IF NOT EXISTS user_skills (
   id BIGSERIAL PRIMARY KEY,
   user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -116,7 +116,7 @@ CREATE TABLE IF NOT EXISTS courses (
   description TEXT,
   availability_text TEXT,
   publish_request_key TEXT,
-  mentor_level TEXT NOT NULL, -- beginner | intermediate | advanced | expert (mentor's classified level in this skill)
+  mentor_level TEXT NOT NULL, -- beginner | intermediate | expert (mentor's classified level in this skill)
   base_rate_credits NUMERIC(10,2) NOT NULL, -- credits per hour, pre mentor-expertise multiplier
   is_active BOOLEAN NOT NULL DEFAULT TRUE,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()

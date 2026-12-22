@@ -21,7 +21,7 @@ CREATE TABLE IF NOT EXISTS learner_learning_profiles (
   user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   skill_id BIGINT NOT NULL REFERENCES skills(id) ON DELETE CASCADE,
   learning_goal TEXT,
-  skill_level TEXT CHECK (skill_level IS NULL OR skill_level IN ('beginner', 'intermediate', 'advanced', 'expert')),
+  skill_level TEXT CHECK (skill_level IS NULL OR skill_level IN ('beginner', 'intermediate', 'expert')),
   teaching_style TEXT,
   availability_preference TEXT,
   sessions_per_week INT CHECK (sessions_per_week IS NULL OR sessions_per_week BETWEEN 1 AND 7),
@@ -31,8 +31,9 @@ CREATE TABLE IF NOT EXISTS learner_learning_profiles (
 );
 
 ALTER TABLE learner_learning_profiles DROP CONSTRAINT IF EXISTS learner_learning_profiles_skill_level_check;
+UPDATE learner_learning_profiles SET skill_level = 'intermediate' WHERE skill_level = 'advanced';
 ALTER TABLE learner_learning_profiles ADD CONSTRAINT learner_learning_profiles_skill_level_check
-  CHECK (skill_level IS NULL OR skill_level IN ('beginner', 'intermediate', 'advanced', 'expert'));
+  CHECK (skill_level IS NULL OR skill_level IN ('beginner', 'intermediate', 'expert'));
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_assistant_one_active_conversation
   ON assistant_conversations(user_id) WHERE status = 'active';

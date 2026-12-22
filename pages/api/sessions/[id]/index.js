@@ -110,12 +110,33 @@ export default async function handler(req, res) {
           );
         }
       } else if (status === "cancelled") {
-        if (![BOOKING_STATUS.PENDING, BOOKING_STATUS.ACCEPTED].includes(current.status)) throw sessionError("Only unpaid requests can be withdrawn.", 409);
         if (String(authUser.id) !== String(current.learner_id) && String(authUser.id) !== String(current.mentor_id)) throw sessionError("Not part of this session", 403);
+        const slotBooking = Boolean(current.slot_id);
+        const slotCanCancel = slotBooking
+          && [BOOKING_STATUS.MEETING_PENDING, BOOKING_STATUS.CONFIRMED].includes(current.status)
+          && !current.meeting_started_at
+          && new Date(current.scheduled_start).getTime() > Date.now();
+        if (![BOOKING_STATUS.PENDING, BOOKING_STATUS.ACCEPTED].includes(current.status) && !slotCanCancel) {
+          throw sessionError("This session can no longer be cancelled.", 409);
+        }
         assertBookingTransition(current.status, BOOKING_STATUS.CANCELLED);
-        await client.query("UPDATE sessions SET status = $2, updated_at = now() WHERE id = $1", [id, BOOKING_STATUS.CANCELLED]);
+        const participantIds = [current.learner_id, current.mentor_id].map(String).sort((left, right) => left.localeCompare(right));
+        await client.query("SELECT id FROM users WHERE id = ANY($1::bigint[]) ORDER BY id FOR UPDATE", [participantIds]);
+        await client.query(
+          "UPDATE sessions SET status = $2, meeting_link = NULL, updated_at = now() WHERE id = $1",
+          [id, BOOKING_STATUS.CANCELLED]
+        );
+        if (current.payment_status === "reserved") {
+          await releaseSessionReservation(client, id, `Session ${id} was cancelled. The reserved credits are available again.`);
+        }
+        if (current.slot_id) {
+          await client.query(
+            "UPDATE mentor_slots SET status = 'open', updated_at = now() WHERE id = $1 AND status = 'booked'",
+            [current.slot_id]
+          );
+        }
         const notifiedUserId = authUser.id === current.learner_id ? current.mentor_id : current.learner_id;
-        await client.query("INSERT INTO notifications (user_id, message, type) VALUES ($1,$2,'session_cancelled')", [notifiedUserId, "A pending session request was withdrawn."]);
+        await client.query("INSERT INTO notifications (user_id, message, type) VALUES ($1,$2,'session_cancelled')", [notifiedUserId, slotBooking ? "A booked session was cancelled. The slot is open again and reserved credits were released." : "A pending session request was withdrawn."]);
       } else {
         if (String(authUser.id) !== String(current.mentor_id)) throw sessionError("Only the mentor can complete this session", 403);
         if (![BOOKING_STATUS.CONFIRMED, BOOKING_STATUS.IN_PROGRESS].includes(current.status)) throw sessionError("Only a booked session can be completed", 409);

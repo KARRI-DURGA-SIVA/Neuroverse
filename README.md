@@ -7,10 +7,10 @@ A full-stack scaffold implementing:
 - **Profile picture + bio** at signup (editable later from the Profile page)
 - **Daily login riddle game** — an optional riddle tied to a skill the learner already knows; a correct answer earns 1 credit, capped at 5 credits/day (see "Daily riddle game" section below)
 - Skill selection (known / learning) with dropdown + manual "not listed" entry
-- Skill assessment with beginner/intermediate/advanced classification (code-based tests for programming skills, MCQ for languages/general skills)
-- Credit-based session pricing: `base rate × skill-level factor (0.5/1/1.5) × skill-difficulty factor × mentor-expertise factor`, +10% platform fee on the learner and a 10% cut from the mentor's payout
+- Server-graded skill classification: below 35% is not eligible to teach, 35–<51% Beginner, 51–<81% Intermediate, and 81–100% Expert
+- Credit-based course pricing: hourly credits × skill-difficulty factor × mentor-expertise factor; the learner pays the existing 10% platform fee and the mentor payout retains the existing 10% cut
 - Mentor matching with a suitability % and an auto-generated learning path
-- Session requests with learner-selected skill level, mentor approval, learner schedule confirmation, wallet-credit deduction, and scheduled Zoom meetings
+- Course enrollment requests with mentor acceptance, one-hour IST slot booking, reserved session credits, completion-based settlement, course progress, and a separate participant-only Zoom meeting per session
 - Razorpay wallet top-ups with captured-payment verification and duplicate protection; the existing Stripe wallet checkout remains available
 - Wallet-funded session extensions with Zoom duration updates and compensating credit refunds when the provider definitively rejects an operation
 - Live session room: file sharing (notes/PPT/video), in-session chat, and a Gemini-powered study assistant chatbot
@@ -58,9 +58,9 @@ The assistant collects the learner's subject, goal, current level, teaching pref
 2. Gemini (`gemini-3.8-flash`) can extract details expressed naturally; deterministic slot parsing remains available when Gemini is not configured.
 3. After enough details are collected, the server saves preferences per skill and ranks active, non-demo courses using the shared matching code.
 4. The assistant shows up to three database-backed recommendations with their actual descriptions, rating/review counts, estimated credit prices, and match reasons.
-5. The learner selects a course and submits a request through `/api/sessions/book`. Mentor acceptance and learner schedule/payment confirmation remain separate lifecycle steps.
+5. The learner requests enrollment through `/api/enrollments`. After the mentor accepts, the learner books an open one-hour slot; credits are reserved for that booking and settled only after completion.
 
-**Honest limitation:** mentor profiles do not have structured recurring calendar slots or verified employment-experience fields. Recommendations can show actual bios, course descriptions, ratings, prices, and recorded future booking counts, but exact availability must be confirmed by the mentor. INR budget preferences are saved, but are not compared against credit prices because no currency conversion is configured.
+**Honest limitation:** recommendations do not include verified employment-experience fields. Mentors publish exact one-hour slots separately; learners see those slots after enrollment acceptance. INR budget preferences are saved, but are not compared against credit prices because no currency conversion is configured.
 
 **Conversation storage is not model fine-tuning.** The supplied examples guide the runtime question flow and extraction prompt; user messages and preferences are stored in the app database for that account only. They are not used to train or fine-tune Gemini.
 
@@ -129,7 +129,7 @@ Configure a Zoom Server-to-Server OAuth app with meeting creation and update per
 ```bash
 npm run db:init
 ```
-You should see `Database initialized successfully.` This runs `lib/schema.sql`, `lib/assistant-schema.sql`, then `lib/seed.sql` against your NeonDB. These schemas add wallet top-up and extension ledgers, session payment/Zoom fields, and account-linked assistant data without dropping existing records.
+You should see `Database initialized successfully.` This runs the core, assistant, booking/Zoom, and course-enrollment/slot schemas before seeding. The new migration preserves existing sessions and payment records, adds course hours, enrollments and mentor slots, and recalculates saved skill classifications from assessment scores.
 
 ### Step 6: Run the app
 ```bash
@@ -161,11 +161,11 @@ Colab can't host the Next.js UI (no persistent public server, no browser routing
 ## How the credit/pricing system works
 
 - New accounts start with **50 credits**.
-- Session price per hour = `base_rate (20 credits/hr default) × learner-selected level factor × skill_difficulty_factor × mentor_expertise_factor`
-  - The learner selects beginner, intermediate, advanced, or expert. Configure the factors with `SESSION_LEVEL_FACTOR_BEGINNER`, `SESSION_LEVEL_FACTOR_INTERMEDIATE`, `SESSION_LEVEL_FACTOR_ADVANCED`, and `SESSION_LEVEL_FACTOR_EXPERT` (defaults: 0.5×, 1×, 1.5×, 2×).
+- Session price per hour = `base_rate (20 credits/hr default) × assessed mentor-level factor × skill_difficulty_factor × mentor_expertise_factor`
+  - Mentor levels are Beginner, Intermediate, and Expert. Configure `SESSION_LEVEL_FACTOR_BEGINNER`, `SESSION_LEVEL_FACTOR_INTERMEDIATE`, and `SESSION_LEVEL_FACTOR_EXPERT` (defaults: 0.5×, 1×, 2×).
   - `skill_difficulty_factor`: per-skill weight in the `skills` table (e.g. Python 1.5×, English 1.0×) — tune these anytime
   - `mentor_expertise_factor`: derived from mentor rating — <2★ → 0.5×, 2–3.49★ → 1.0×, 3.5–4.49★ → 1.2×, ≥4.5★ → 1.5× (new mentors with 0 reviews get a neutral 1.0×)
-- Mentor acceptance does not charge credits. When the learner confirms the schedule, the server locks the session and wallet, verifies the balance, and deducts credits exactly once. The mentor receives `base cost − 10% platform fee` after Zoom meeting creation succeeds.
+- Enrollment acceptance does not reserve credits. When a learner books an open one-hour slot, the server transaction locks the slot and both users, checks daily/overlap limits and available credits, then reserves that hour's total. The balance is charged and the mentor is paid only when the session completes; cancellation releases the reservation and reopens the slot.
 - Learners buy credits through Razorpay in INR. The server verifies the checkout signature and confirms captured status, amount, currency, order, and UPI/netbanking method before adding credits. Repeated verification cannot credit the same order twice.
 - Session extensions are charged proportionally from wallet credits and update the Zoom meeting duration. A definitive Zoom rejection is compensated in the ledger. A timeout with an unknown provider outcome remains processing for reconciliation; do not retry blindly.
 - If a learner runs out of credits, they can buy more from the Wallet page (`lib/pricing.js` → `CREDIT_PACKS`, currently a placeholder $/credit ratio you can tune after evaluating usage).
@@ -181,7 +181,7 @@ Colab can't host the Next.js UI (no persistent public server, no browser routing
 
 - Assessments run one question at a time in browser fullscreen. Tab visibility changes are recorded in the assessment run; normal browser controls are not blocked.
 - Each run snapshots its 20 questions. Results persist correct, wrong, unanswered counts, score, classified level, focus-change count, submitted answers, and question/answer snapshots in `assessment_attempts`.
-- Score ≥ 90% → **expert**, 70–89% → **advanced**, 50–69% → **intermediate**, 20–49% → **beginner**, and below 20% → **not assessed** (`lib/classification.js`, `LEVEL_THRESHOLDS`).
+- 81–100% → **Expert**, 51–<81% → **Intermediate**, 35–<51% → **Beginner**, and below 35% → **not assessed / not eligible to teach** (`lib/classification.js`, `LEVEL_THRESHOLDS`). The Advanced question difficulty remains in the assessment bank; it is not a mentor level.
 - The dashboard shows recent assessment history and links each result to mentor matching at the assessed level.
 - Programming skills (Python, JavaScript, etc.) get **code-based** questions; languages and general skills get **multiple-choice** questions, driven by each skill's `test_type` column.
 - Question generation uses a per-skill database lock and additive unique inserts. It does not delete existing question records, and mixed-type prompts are checked for duplicate text before storage.
@@ -199,8 +199,8 @@ Colab can't host the Next.js UI (no persistent public server, no browser routing
 
 ## Mentor matching
 
-- `lib/matching.js` scores each candidate mentor 0–100% based on skill match, assessed target level (including Expert), language overlap, rating, and mentor-provided availability where listed.
-- Mentors can add optional availability text to a course in Teach. When none is listed, the UI says so rather than inventing a schedule.
+- `lib/matching.js` scores each candidate mentor 0–100% based on skill match, assessed target level, language overlap, rating, and mentor-provided availability where listed.
+- Mentors publish one-hour slots from 9 AM through 6 PM IST in Teach. Accepted course enrollments share the mentor's open slots; one session can be booked per learner per day.
 - Course publishing requires a completed assessment for the selected skill. Publication uses a per-mentor idempotency key, and Explore, My Learning, course details, and mentor matching read active course rows from PostgreSQL. Course withdrawal is a soft deactivation; the existing course row is retained.
 - A learning path is generated from beginner through the selected target level.
 

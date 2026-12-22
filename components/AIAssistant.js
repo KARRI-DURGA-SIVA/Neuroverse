@@ -245,7 +245,6 @@ function BookingProposal({ proposal, onDone, onSystemMessage }) {
           <select className="input-field text-sm py-1.5" value={skillLevel} onChange={(event) => setSkillLevel(event.target.value)}>
             <option value="beginner">Beginner</option>
             <option value="intermediate">Intermediate</option>
-            <option value="advanced">Advanced</option>
             <option value="expert">Expert</option>
           </select>
         </div>

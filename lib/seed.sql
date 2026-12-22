@@ -179,16 +179,16 @@ SELECT name, email, '!demo-profile-no-login!', bio, languages FROM demo_mentors
 ON CONFLICT (email) DO NOTHING;
 
 WITH demo_courses(email, skill_name, title, description, mentor_level, base_rate_credits) AS (VALUES
-  ('nora@demo.neuroverse.invalid', 'Python', 'Python for Everyday Automation', 'Learn to write small scripts that organize files, work with spreadsheets, and take repetitive tasks off your plate.', 'advanced', 12),
-  ('mateo@demo.neuroverse.invalid', 'JavaScript', 'JavaScript for Interactive Web Pages', 'Build a foundation in browser JavaScript, from events and state to accessible interactive components.', 'advanced', 12),
-  ('priya@demo.neuroverse.invalid', 'Data Analysis', 'Make Sense of Real-World Data', 'Practice cleaning a dataset, asking better questions, and communicating findings with clear visual summaries.', 'advanced', 14),
+  ('nora@demo.neuroverse.invalid', 'Python', 'Python for Everyday Automation', 'Learn to write small scripts that organize files, work with spreadsheets, and take repetitive tasks off your plate.', 'intermediate', 12),
+  ('mateo@demo.neuroverse.invalid', 'JavaScript', 'JavaScript for Interactive Web Pages', 'Build a foundation in browser JavaScript, from events and state to accessible interactive components.', 'intermediate', 12),
+  ('priya@demo.neuroverse.invalid', 'Data Analysis', 'Make Sense of Real-World Data', 'Practice cleaning a dataset, asking better questions, and communicating findings with clear visual summaries.', 'intermediate', 14),
   ('leo@demo.neuroverse.invalid', 'SQL', 'SQL Queries That Answer Real Questions', 'Work through joins, grouping, and subqueries with realistic product and business data.', 'intermediate', 11),
-  ('sofia@demo.neuroverse.invalid', 'Spanish', 'Speak Spanish in Everyday Situations', 'Build vocabulary and speaking confidence through guided conversations about travel, food, and daily life.', 'advanced', 10),
-  ('amelie@demo.neuroverse.invalid', 'French', 'French Conversation, One Step at a Time', 'Practice pronunciation and natural conversation while learning patterns that make French feel less intimidating.', 'advanced', 10),
-  ('jordan@demo.neuroverse.invalid', 'Public Speaking', 'Present with Clarity and Confidence', 'Shape a focused talk, work through nerves, and practice delivery with supportive, specific feedback.', 'advanced', 11),
-  ('aisha@demo.neuroverse.invalid', 'Digital Marketing', 'A Practical Guide to Digital Campaigns', 'Plan a small campaign, understand the metrics that matter, and improve it using real results.', 'advanced', 12),
+  ('sofia@demo.neuroverse.invalid', 'Spanish', 'Speak Spanish in Everyday Situations', 'Build vocabulary and speaking confidence through guided conversations about travel, food, and daily life.', 'intermediate', 10),
+  ('amelie@demo.neuroverse.invalid', 'French', 'French Conversation, One Step at a Time', 'Practice pronunciation and natural conversation while learning patterns that make French feel less intimidating.', 'intermediate', 10),
+  ('jordan@demo.neuroverse.invalid', 'Public Speaking', 'Present with Clarity and Confidence', 'Shape a focused talk, work through nerves, and practice delivery with supportive, specific feedback.', 'intermediate', 11),
+  ('aisha@demo.neuroverse.invalid', 'Digital Marketing', 'A Practical Guide to Digital Campaigns', 'Plan a small campaign, understand the metrics that matter, and improve it using real results.', 'intermediate', 12),
   ('theo@demo.neuroverse.invalid', 'Guitar', 'Guitar Foundations Through Songs', 'Learn chords, rhythm, and smooth transitions by applying each new skill to music you want to play.', 'intermediate', 10),
-  ('camila@demo.neuroverse.invalid', 'Graphic Design', 'Visual Design: From Layout to Finish', 'Use hierarchy, spacing, and color to create polished graphics, with a critique of your own work along the way.', 'advanced', 11)
+  ('camila@demo.neuroverse.invalid', 'Graphic Design', 'Visual Design: From Layout to Finish', 'Use hierarchy, spacing, and color to create polished graphics, with a critique of your own work along the way.', 'intermediate', 11)
 )
 INSERT INTO courses (mentor_id, skill_id, title, description, mentor_level, base_rate_credits)
 SELECT u.id, s.id, d.title, d.description, d.mentor_level, d.base_rate_credits

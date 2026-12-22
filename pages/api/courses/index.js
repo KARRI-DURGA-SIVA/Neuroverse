@@ -39,14 +39,23 @@ export default async function handler(req, res) {
     const result = await query(sql, params);
 
     const courses = result.rows.map((c) => {
-      const price = computeSessionPrice({
+      const hourlyPrice = computeSessionPrice({
+        baseRate: Number(c.base_rate_credits),
         mentorLevel: c.mentor_level,
         skillDifficultyFactor: Number(c.difficulty_factor),
         mentorAvgRating: Number(c.avg_rating),
         mentorTotalReviews: Number(c.total_reviews),
         hours: 1,
       });
-      return { ...c, price_per_hour: price.pricePerHour };
+      const coursePrice = computeSessionPrice({
+        baseRate: Number(c.base_rate_credits),
+        mentorLevel: c.mentor_level,
+        skillDifficultyFactor: Number(c.difficulty_factor),
+        mentorAvgRating: Number(c.avg_rating),
+        mentorTotalReviews: Number(c.total_reviews),
+        hours: Number(c.total_hours || 1),
+      });
+      return { ...c, price_per_hour: hourlyPrice.pricePerHour, total_cost_credits: coursePrice.totalChargedToLearner };
     });
 
     return res.status(200).json({ courses, skillLevelFactors: SESSION_LEVEL_FACTORS });
@@ -58,11 +67,15 @@ export default async function handler(req, res) {
     const title = typeof body.title === "string" ? body.title.trim() : "";
     const description = typeof body.description === "string" ? body.description.trim() : "";
     const availability = typeof body.availability === "string" ? body.availability.trim() : "";
+    const totalHours = Number(body.totalHours);
     const requestKey = String(body.requestKey || "");
     if (!/^\d{1,18}$/.test(skillId)) return res.status(400).json({ error: "A valid skillId is required" });
     if (title.length < 3 || title.length > 120) return res.status(400).json({ error: "Course title must be 3 to 120 characters" });
     if (description.length > 2000) return res.status(400).json({ error: "Course description must be 2000 characters or fewer" });
     if (availability.length > 200) return res.status(400).json({ error: "Availability must be 200 characters or fewer" });
+    if (!Number.isInteger(totalHours) || totalHours < 1 || totalHours > 1000) {
+      return res.status(400).json({ error: "Course hours must be a whole number between 1 and 1000" });
+    }
     if (!/^[\w-]{8,100}$/.test(requestKey)) return res.status(400).json({ error: "A valid publication request key is required" });
 
     const client = await getPool().connect();
@@ -89,13 +102,14 @@ export default async function handler(req, res) {
         `SELECT us.level, us.assessment_score, a.id AS attempt_id
          FROM user_skills us
          JOIN LATERAL (
-           SELECT id, classified_level
+           SELECT id, classified_level, score
            FROM assessment_attempts
            WHERE user_id = us.user_id AND skill_id = us.skill_id AND completed = true
            ORDER BY created_at DESC, id DESC LIMIT 1
          ) a ON a.classified_level = us.level
          WHERE us.user_id = $1 AND us.skill_id = $2 AND us.type = 'known'
-           AND us.level IN ('beginner','intermediate','advanced','expert')
+           AND us.level IN ('beginner','intermediate','expert')
+           AND us.assessment_score >= 35 AND a.score >= 35
          FOR UPDATE OF us`,
         [authUser.id, skillId]
       );
@@ -107,12 +121,12 @@ export default async function handler(req, res) {
       const inserted = await client.query(
         `INSERT INTO courses
            (mentor_id, skill_id, title, description, availability_text,
-            publish_request_key, mentor_level, base_rate_credits)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+            publish_request_key, mentor_level, base_rate_credits, total_hours)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
          ON CONFLICT (mentor_id, publish_request_key) WHERE publish_request_key IS NOT NULL
          DO NOTHING RETURNING id`,
         [authUser.id, skillId, title, description, availability || null, requestKey,
-          eligibility.rows[0].level, DEFAULT_BASE_RATE_CREDITS_PER_HOUR]
+          eligibility.rows[0].level, DEFAULT_BASE_RATE_CREDITS_PER_HOUR, totalHours]
       );
       const courseId = inserted.rows[0]?.id;
       if (!courseId) {
@@ -156,7 +170,7 @@ async function getCourseForOwner(client, courseId, userId) {
   );
   const course = result.rows[0];
   if (!course) return null;
-  const price = computeSessionPrice({
+  const hourlyPrice = computeSessionPrice({
     baseRate: Number(course.base_rate_credits),
     mentorLevel: course.mentor_level,
     skillDifficultyFactor: Number(course.difficulty_factor),
@@ -164,5 +178,17 @@ async function getCourseForOwner(client, courseId, userId) {
     mentorTotalReviews: Number(course.total_reviews),
     hours: 1,
   });
-  return { ...course, price_per_hour: price.pricePerHour };
+  const coursePrice = computeSessionPrice({
+    baseRate: Number(course.base_rate_credits),
+    mentorLevel: course.mentor_level,
+    skillDifficultyFactor: Number(course.difficulty_factor),
+    mentorAvgRating: Number(course.avg_rating),
+    mentorTotalReviews: Number(course.total_reviews),
+    hours: Number(course.total_hours || 1),
+  });
+  return {
+    ...course,
+    price_per_hour: hourlyPrice.pricePerHour,
+    total_cost_credits: coursePrice.totalChargedToLearner,
+  };
 }

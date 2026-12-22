@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import Layout from "../components/Layout";
 import { apiFetch } from "../lib/api-client";
+import CourseEnrollments from "../components/CourseEnrollments";
 
 export default function MyLearning() {
   const [sessions, setSessions] = useState([]);
@@ -27,7 +28,7 @@ export default function MyLearning() {
     return () => clearInterval(timer);
   }, []);
 
-  const learnerSessions = sessions.filter((s) => s.learner_id === userId);
+  const learnerSessions = sessions.filter((s) => s.learner_id === userId && !s.enrollment_id);
   const upcomingSession = learnerSessions
     .filter((session) => ["confirmed", "in_progress"].includes(session.status) && sessionEndTime(session) > clockNow)
     .sort((left, right) => new Date(left.scheduled_start) - new Date(right.scheduled_start))[0];
@@ -74,6 +75,8 @@ export default function MyLearning() {
           <p className="text-ink-500 text-sm mt-1">Explore courses and track the sessions you've booked as a learner.</p>
         </div>
 
+        <CourseEnrollments />
+
         {upcomingSession && (
           <section className="rounded-[24px] bg-slate-950 p-5 text-white shadow-lg sm:p-6" aria-labelledby="next-class-heading">
             <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-center">
@@ -118,7 +121,10 @@ export default function MyLearning() {
                 </div>
 
                 <div className="mt-4 flex items-center justify-between gap-3">
-                  <p className="text-sm font-semibold text-slate-900">{Number(course.price_per_hour || course.base_rate_credits || 35).toFixed(0)} credits / hour</p>
+                  <div>
+                    <p className="text-sm font-semibold text-slate-900">{course.total_hours} hours · {Number(course.price_per_hour || course.base_rate_credits || 35).toFixed(0)} credits/hour</p>
+                    <p className="mt-1 text-xs text-slate-500">Total: {Number(course.total_cost_credits || 0).toFixed(2)} credits incl. fee</p>
+                  </div>
                   <Link href={`/courses/${course.id}`} className="rounded-md bg-slate-900 px-3 py-2 text-xs font-semibold text-white">View</Link>
                 </div>
               </article>
@@ -156,7 +162,7 @@ export default function MyLearning() {
               </div>
             </div>
           ))}
-          {learnerSessions.length === 0 && (
+          {learnerSessions.length === 0 && !sessions.some((session) => session.learner_id === userId && session.enrollment_id) && (
             <div className="card p-6 text-center text-sm text-ink-500">
               No sessions yet. <Link href="/explore" className="text-accent-600 font-medium">Explore skills</Link> to book your first one.
             </div>

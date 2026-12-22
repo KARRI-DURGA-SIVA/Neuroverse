@@ -4,7 +4,7 @@ import Layout from "../components/Layout";
 import RiddleWidget from "../components/RiddleWidget";
 import { apiFetch } from "../lib/api-client";
 
-const LEVEL_DONUT_COLORS = { beginner: "#8B7CF6", intermediate: "#6C5CE7", advanced: "#4A3BA8" };
+const LEVEL_DONUT_COLORS = { beginner: "#8B7CF6", intermediate: "#6C5CE7", expert: "#4A3BA8" };
 
 export default function Dashboard() {
   const [data, setData] = useState(null);
@@ -100,7 +100,9 @@ export default function Dashboard() {
                           <p className="text-sm font-semibold text-ink-900">{attempt.skill_name} · {attempt.classified_level}</p>
                           <p className="text-xs text-ink-500">{Number(attempt.score).toFixed(1)}% · {attempt.correct_count} correct · {attempt.wrong_count} wrong · {attempt.unanswered_count} unanswered · {new Date(attempt.created_at).toLocaleDateString()}</p>
                         </div>
-                        <Link href={`/mentors/match?skillId=${attempt.skill_id}&targetLevel=${attempt.classified_level}`} className="btn-secondary w-fit text-xs">Find mentor</Link>
+                        {["beginner", "intermediate", "expert"].includes(attempt.classified_level)
+                          ? <Link href={`/mentors/match?skillId=${attempt.skill_id}&targetLevel=${attempt.classified_level}`} className="btn-secondary w-fit text-xs">Find mentor</Link>
+                          : <span className="text-xs text-ink-500">35% is required to teach this skill</span>}
                       </div>
                     ))}
                   </div>
@@ -198,12 +200,12 @@ function StatChip({ chip, icon, value, label, href }) {
 }
 
 function ProgressDonut({ skills }) {
-  const counts = { beginner: 0, intermediate: 0, advanced: 0 };
+  const counts = { beginner: 0, intermediate: 0, expert: 0 };
   skills.forEach((s) => {
     const lvl = s.desired_level || "intermediate";
     if (counts[lvl] !== undefined) counts[lvl] += 1;
   });
-  const total = counts.beginner + counts.intermediate + counts.advanced;
+  const total = counts.beginner + counts.intermediate + counts.expert;
 
   let gradient = "#e5e7eb";
   if (total > 0) {

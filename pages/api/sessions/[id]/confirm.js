@@ -191,13 +191,27 @@ async function releaseReservedSession(id, booking) {
       await client.query("ROLLBACK");
       return;
     }
-    await client.query(
-      `UPDATE sessions
-       SET status = $2, meeting_status = 'failed', meeting_error = 'Zoom meeting creation failed; credit reservation released',
-           payment_reference = NULL, zoom_creation_started_at = NULL, updated_at = now()
-       WHERE id = $1`,
-      [id, BOOKING_STATUS.ACCEPTED]
-    );
+    if (current.rows[0].slot_id) {
+      await client.query(
+        `UPDATE sessions
+         SET status = $2, meeting_status = 'failed', meeting_error = 'Zoom meeting creation failed; credit reservation released',
+             payment_reference = NULL, zoom_creation_started_at = NULL, meeting_link = NULL, updated_at = now()
+         WHERE id = $1`,
+        [id, BOOKING_STATUS.CANCELLED]
+      );
+      await client.query(
+        "UPDATE mentor_slots SET status = 'open', updated_at = now() WHERE id = $1 AND status = 'booked'",
+        [current.rows[0].slot_id]
+      );
+    } else {
+      await client.query(
+        `UPDATE sessions
+         SET status = $2, meeting_status = 'failed', meeting_error = 'Zoom meeting creation failed; credit reservation released',
+             payment_reference = NULL, zoom_creation_started_at = NULL, updated_at = now()
+         WHERE id = $1`,
+        [id, BOOKING_STATUS.ACCEPTED]
+      );
+    }
     await releaseSessionReservation(client, id, `The Zoom meeting for session ${id} could not be created. The reservation was released and no credits were deducted.`);
     await client.query("COMMIT");
   } catch (error) {
