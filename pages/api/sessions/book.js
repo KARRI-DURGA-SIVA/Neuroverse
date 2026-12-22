@@ -1,4 +1,5 @@
 import { query, getPool } from "../../../lib/db";
+import { metric } from "@vercel/functions";
 const { getUserFromReq } = require("../../../lib/auth");
 const { computeSessionPrice } = require("../../../lib/pricing");
 const { resolveSessionWindow } = require("../../../lib/sessionTime");
@@ -30,6 +31,8 @@ export default async function handler(req, res) {
     }
 
     const client = await getPool().connect();
+    const startedAt = performance.now();
+    let outcome = "error";
     try {
       await client.query("BEGIN");
       const duplicate = await client.query(
@@ -38,11 +41,14 @@ export default async function handler(req, res) {
       );
       if (duplicate.rows.length) {
         await client.query("COMMIT");
+        outcome = "duplicate";
         return res.status(200).json({ session: duplicate.rows[0], duplicate: true });
       }
 
       const slotResult = await client.query(
-        "SELECT * FROM mentor_slots WHERE id = $1 FOR UPDATE",
+        `SELECT id, mentor_id, to_char(slot_date, 'YYYY-MM-DD') AS slot_date,
+                start_time, end_time, time_zone, status
+         FROM mentor_slots WHERE id = $1 FOR UPDATE`,
         [slotId]
       );
       const slot = slotResult.rows[0];
@@ -77,7 +83,7 @@ export default async function handler(req, res) {
       }
 
       const sessionWindow = resolveSessionWindow({
-        date: String(slot.slot_date).slice(0, 10),
+        date: slot.slot_date,
         time: String(slot.start_time).slice(0, 5),
         timeZone: "Asia/Kolkata",
         durationMinutes: 60,
@@ -153,14 +159,23 @@ export default async function handler(req, res) {
           `A learner booked a one-hour session for "${enrollment.title}". ${price.creditedToMentor} credits will transfer after completion.`]
       );
       await client.query("COMMIT");
+      outcome = "success";
       return res.status(201).json({ session, price });
     } catch (error) {
       await client.query("ROLLBACK");
-      if (error.code === "23505") return res.status(409).json({ error: "This slot or day has already been booked" });
-      if (error.statusCode) return res.status(error.statusCode).json({ error: error.message });
+      if (error.code === "23505") {
+        outcome = "rejected";
+        return res.status(409).json({ error: "This slot or day has already been booked" });
+      }
+      if (error.statusCode) {
+        outcome = "rejected";
+        return res.status(error.statusCode).json({ error: error.message });
+      }
       console.error("Mentor slot booking failed:", error);
       return res.status(500).json({ error: "This session could not be booked. Please try again." });
     } finally {
+      metric("sessions.slot_booked", 1, { outcome });
+      metric("sessions.slot_booking_duration_ms", performance.now() - startedAt);
       client.release();
     }
   }

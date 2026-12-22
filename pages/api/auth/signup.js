@@ -1,7 +1,8 @@
 
 import bcrypt from "bcryptjs";
-import pool from "../../../lib/db";
+import pool from "../../../lib/db.js";
 import jwt from "jsonwebtoken";
+import { setAuthCookie } from "../../../lib/auth.js";
 
 export default async function handler(req, res) {
   if (req.method !== "POST") {
@@ -23,6 +24,13 @@ export default async function handler(req, res) {
     ) {
       return res.status(400).json({
         message: "Enter your name, email and a password of at least 8 characters",
+      });
+    }
+
+    if (!process.env.JWT_SECRET) {
+      console.error("JWT_SECRET is missing");
+      return res.status(500).json({
+        message: "Authentication is not configured",
       });
     }
 
@@ -55,10 +63,17 @@ export default async function handler(req, res) {
         profilePic || null,
       ]
     );
+    const user = result.rows[0];
+    const token = jwt.sign(
+      { userId: user.id, email: user.email },
+      process.env.JWT_SECRET,
+      { expiresIn: "7d" }
+    );
+    setAuthCookie(res, token);
 
     return res.status(201).json({
       message: "Account created successfully",
-      user: result.rows[0],
+      user,
     });
   } catch (error) {
     console.error("Signup error:", error.message);

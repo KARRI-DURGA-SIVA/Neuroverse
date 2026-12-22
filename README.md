@@ -114,7 +114,7 @@ GEMINI_API_KEY=your-gemini-key
 RAZORPAY_KEY_ID=rzp_test_your-key-id
 RAZORPAY_KEY_SECRET=your-razorpay-key-secret
 RAZORPAY_CONFIG_ID=your-upi-netbanking-checkout-config-id
-RAZORPAY_CREDIT_PACK_PRICES_INR=150,350,550,950
+RAZORPAY_CREDIT_PACK_PRICES_INR=99,199,449,999
 ZOOM_ACCOUNT_ID=your-zoom-account-id
 ZOOM_CLIENT_ID=your-zoom-client-id
 ZOOM_CLIENT_SECRET=your-zoom-client-secret
@@ -130,6 +130,8 @@ Configure a Zoom Server-to-Server OAuth app with meeting creation and update per
 npm run db:init
 ```
 You should see `Database initialized successfully.` This runs the core, assistant, booking/Zoom, and course-enrollment/slot schemas before seeding. The new migration preserves existing sessions and payment records, adds course hours, enrollments and mentor slots, and recalculates saved skill classifications from assessment scores.
+
+For an existing production database, apply `lib/course-booking-schema.sql` to the database configured by Vercel Production's `DATABASE_URL` before using course enrollment. Run this migration directly in the database SQL editor; `npm run db:init` also applies other schemas and seed data. The course-booking migration is safe to rerun and does not delete rows or tables.
 
 ### Step 6: Run the app
 ```bash

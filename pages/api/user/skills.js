@@ -1,5 +1,5 @@
-import { query } from "../../../lib/db";
-const { getUserFromReq } = require("../../../lib/auth");
+import { query } from "../../../lib/db.js";
+import { getUserFromReq } from "../../../lib/auth.js";
 
 export default async function handler(req, res) {
   const authUser = getUserFromReq(req);

@@ -1,4 +1,5 @@
 import { getPool } from "../../lib/db";
+import { metric } from "@vercel/functions";
 const { getUserFromReq } = require("../../lib/auth");
 const { resolveSessionWindow } = require("../../lib/sessionTime");
 
@@ -11,7 +12,9 @@ export default async function handler(req, res) {
   if (req.method === "GET") {
     if (req.query.mine === "true") {
       const result = await getPool().query(
-        `SELECT * FROM mentor_slots
+        `SELECT id, mentor_id, to_char(slot_date, 'YYYY-MM-DD') AS slot_date,
+                start_time, end_time, time_zone, status, created_at, updated_at
+         FROM mentor_slots
          WHERE mentor_id = $1 AND slot_date >= (now() AT TIME ZONE 'Asia/Kolkata')::date
            AND status IN ('open', 'booked')
          ORDER BY slot_date, start_time LIMIT 100`,
@@ -24,7 +27,8 @@ export default async function handler(req, res) {
       const enrollmentId = String(req.query.enrollmentId);
       if (!/^\d{1,18}$/.test(enrollmentId)) return res.status(400).json({ error: "Invalid enrollmentId" });
       const result = await getPool().query(
-        `SELECT slot.*
+        `SELECT slot.id, slot.mentor_id, to_char(slot.slot_date, 'YYYY-MM-DD') AS slot_date,
+                slot.start_time, slot.end_time, slot.time_zone, slot.status, slot.created_at, slot.updated_at
          FROM course_enrollments enrollment
          JOIN mentor_slots slot ON slot.mentor_id = enrollment.mentor_id
          WHERE enrollment.id = $1 AND enrollment.learner_id = $2 AND enrollment.status = 'active'
@@ -51,7 +55,7 @@ export default async function handler(req, res) {
       const result = await getPool().query(
         `SELECT c.id AS course_id, c.title, c.total_hours, c.mentor_id, c.mentor_level,
                 s.name AS skill_name, u.name AS mentor_name, slot.id AS slot_id,
-                slot.slot_date, slot.start_time, slot.end_time
+                to_char(slot.slot_date, 'YYYY-MM-DD') AS slot_date, slot.start_time, slot.end_time
          FROM courses c
          JOIN skills s ON s.id = c.skill_id
          JOIN users u ON u.id = c.mentor_id
@@ -83,6 +87,8 @@ export default async function handler(req, res) {
     if (window.startUtc <= new Date()) return res.status(400).json({ error: "Choose a future slot" });
 
     const client = await getPool().connect();
+    const startedAt = performance.now();
+    let outcome = "error";
     try {
       await client.query("BEGIN");
       await client.query("SELECT id FROM users WHERE id = $1 FOR UPDATE", [user.id]);
@@ -91,6 +97,7 @@ export default async function handler(req, res) {
         [user.id]
       );
       if (!activeCourse.rows.length) {
+        outcome = "rejected";
         await client.query("ROLLBACK");
         return res.status(403).json({ error: "Publish an eligible course before adding availability" });
       }
@@ -103,23 +110,35 @@ export default async function handler(req, res) {
           window.startUtc.toISOString(), window.endUtc.toISOString()]
       );
       if (overlap.rows.length) {
+        outcome = "rejected";
         await client.query("ROLLBACK");
         return res.status(409).json({ error: "This slot overlaps an existing session" });
       }
       const inserted = await client.query(
         `INSERT INTO mentor_slots (mentor_id, slot_date, start_time, end_time, time_zone)
-         VALUES ($1,$2,$3,$4,$5) RETURNING *`,
+         VALUES ($1,$2,$3,$4,$5)
+         RETURNING id, mentor_id, to_char(slot_date, 'YYYY-MM-DD') AS slot_date,
+                   start_time, end_time, time_zone, status, created_at, updated_at`,
         [user.id, date, startTime, window.endTime, IST]
       );
       await client.query("COMMIT");
+      outcome = "success";
       return res.status(201).json({ slot: inserted.rows[0] });
     } catch (error) {
       await client.query("ROLLBACK");
-      if (error.code === "23505") return res.status(409).json({ error: "That slot already exists" });
-      if (error.code === "23514") return res.status(400).json({ error: "Slot must be one hour between 09:00 and 18:00 IST" });
+      if (error.code === "23505") {
+        outcome = "rejected";
+        return res.status(409).json({ error: "That slot already exists" });
+      }
+      if (error.code === "23514") {
+        outcome = "rejected";
+        return res.status(400).json({ error: "Slot must be one hour between 09:00 and 18:00 IST" });
+      }
       console.error("Mentor slot publish failed:", error);
       return res.status(500).json({ error: "Slot could not be published." });
     } finally {
+      metric("mentor_slots.published", 1, { outcome });
+      metric("mentor_slots.publish_duration_ms", performance.now() - startedAt);
       client.release();
     }
   }

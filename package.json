@@ -10,6 +10,7 @@
     "db:init": "node lib/init-db.js"
   },
   "dependencies": {
+    "@vercel/functions": "^3.13.0",
     "bcryptjs": "^2.4.3",
     "cookie": "0.6.0",
     "dotenv": "16.4.5",

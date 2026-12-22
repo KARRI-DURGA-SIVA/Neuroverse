@@ -23,11 +23,11 @@ export default async function handler(req, res) {
     ),
   ]);
   const preferences = savedProfile.rows[0] || {};
-  const requestedLevel = ["beginner", "intermediate", "expert"].includes(targetLevel)
+  const requestedLevel = ["beginner", "intermediate", "advanced", "expert"].includes(targetLevel)
     ? targetLevel
-    : (["beginner", "intermediate", "expert"].includes(preferences.skill_level)
+    : (["beginner", "intermediate", "advanced", "expert"].includes(preferences.skill_level)
       ? preferences.skill_level
-      : (["beginner", "intermediate", "expert"].includes(assessment.rows[0]?.level)
+      : (["beginner", "intermediate", "advanced", "expert"].includes(assessment.rows[0]?.level)
         ? assessment.rows[0].level
         : "intermediate"));
 
