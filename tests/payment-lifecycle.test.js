@@ -1,10 +1,17 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
-const { computeSessionPrice } = require("../lib/pricing");
+const { computeSessionPrice, CREDIT_PACKS } = require("../lib/pricing");
 const { getRazorpayConfig, getRazorpayMode, isRazorpayEnabled, razorpayRequest, verifyCheckoutSignature } = require("../lib/razorpay");
 const { createZoomMeeting, findZoomMeetingForSession, updateZoomMeetingDuration } = require("../lib/zoom");
 const { canJoinSession, resolveSessionWindow } = require("../lib/sessionTime");
+
+test("wallet credit packs use the configured four-card strategy", () => {
+  assert.deepEqual(
+    CREDIT_PACKS.map((pack) => pack.credits),
+    [150, 350, 550, 950]
+  );
+});
 
 test("session pricing uses selected level and duration", () => {
   const beginner = computeSessionPrice({
@@ -73,7 +80,7 @@ test("Razorpay enables wallet checkout without the optional config ID", () => {
     RAZORPAY_KEY_ID: "rzp_test_key",
     RAZORPAY_KEY_SECRET: "unit-test-secret",
     RAZORPAY_CONFIG_ID: "",
-    RAZORPAY_CREDIT_PACK_PRICES_INR: "750,1700,3800,8500",
+    RAZORPAY_CREDIT_PACK_PRICES_INR: "150,350,550,950",
   });
   try {
     assert.equal(isRazorpayEnabled(getRazorpayConfig()), true);
