@@ -131,6 +131,8 @@ npm run db:init
 ```
 You should see `Database initialized successfully.` This runs the core, assistant, booking/Zoom, and course-enrollment/slot schemas before seeding. The new migration preserves existing sessions and payment records, adds course hours, enrollments and mentor slots, and recalculates saved skill classifications from assessment scores.
 
+For an existing production database, apply `lib/course-booking-schema.sql` to the database configured by Vercel Production's `DATABASE_URL` before using course enrollment. Run this migration directly in the database SQL editor; `npm run db:init` also applies other schemas and seed data. The course-booking migration is safe to rerun and does not delete rows or tables.
+
 ### Step 6: Run the app
 ```bash
 npm run dev
